@@ -1,4 +1,4 @@
-import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,GAME_IDS} from './games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,GAME_IDS} from './games.js';
 import {VERSION} from './version.js';
 
 const legacyReleases = [
@@ -82,7 +82,12 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'時間制限システムの共通化',changes:[
+  {version:VERSION,title:'「人狼ゲーム」を追加',changes:[
+    {description:'4〜10人で、占い師・逃亡者・裏切り人狼など14役職を使った人狼ゲームで遊べます。',gameIds:[WEREWOLF]},
+    {description:'昼夜を自動進行し、占い結果は夜にすぐ確認できます。役職と本人専用のログは、確認操作を通じて閲覧できます。',gameIds:[WEREWOLF]},
+    {description:'配役や各時間を変更でき、勝利時の得点と累積得点を結果画面と対戦履歴で振り返れます。',gameIds:[WEREWOLF]},
+  ]},
+  {version:'6.1.1',title:'時間制限システムの共通化',changes:[
     {description:'4ゲームで時間制限の処理とタイマー表示を共通化しました。',gameIds:[BATTLE,JOB_BATTLE,NUMBER_CLASH,FOUR]},
     {description:'ターン開始前と終了時の通信猶予をルームの「共通設定」から変更できるようになりました。',gameIds:[BATTLE,JOB_BATTLE,NUMBER_CLASH,FOUR]},
     {description:'せーので四目では、落下演出後の次ターンを含め、毎ターンの開始前と締切後に通信猶予を適用します。',gameIds:[FOUR]},
@@ -99,8 +104,8 @@ const releases = [
   {version:'5.1.0',title:'プレイヤーアイコンと表示UIを刷新',changes:[
     {description:'10種類のイラストから、入室前にプレイヤーアイコンを選べるようにしました。',gameIds:[]},
     {description:'新規入室時の名前は最大8文字になりました。',gameIds:[]},
-    {description:'プレイヤー名とホスト・親などの属性を、画面の広さに合わせて読みやすく表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR)},
-    {description:'全ゲームのプレイヤー表示を統一し、行動済みのチェックはアイコンの右下に表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR)},
+    {description:'プレイヤー名とホスト・親などの属性を、画面の広さに合わせて読みやすく表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR && id!==WEREWOLF)},
+    {description:'全ゲームのプレイヤー表示を統一し、行動済みのチェックはアイコンの右下に表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR && id!==WEREWOLF)},
   ]},
   {version:'5.0.0',title:'『ナンバークラッシュ』を追加',changes:[
     {description:'2〜6人で、手札から数字カードを同時に出す心理戦を遊べます。手札は9枚・12枚・15枚から選べます。',gameIds:[NUMBER_CLASH]},

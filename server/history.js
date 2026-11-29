@@ -3,7 +3,7 @@ import {resolveAvatarId} from '../web/player-profile.js';
 import {MODES} from '../web/config.js';
 import {lifeStatus, orderedCards} from './round.js';
 
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER} from '../web/games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF} from '../web/games.js';
 import {view as circleView} from './circle.js';
 
 import {battleView} from './battle.js';
@@ -11,7 +11,7 @@ import {numberRankings} from './number-clash.js';
 import {numberSettingsSummary} from '../web/number-clash-rules.js';
 
 const scope = "COALESCE(json_extract(summary, '$.gameId'), 'tier')";
-const historyMs = minutes => minutes * 60 * 1000;
+export const historyMs = minutes => minutes * 60 * 1000;
 
 export function resetHistory(db,revision,game) {
   const guard = 'EXISTS (SELECT 1 FROM room WHERE id = 1 AND revision = ?)';
@@ -25,6 +25,10 @@ export function snapshot(s, now) {
   const roster = r.ids.map((id,index) => ({
     id,color:r.colors[index],avatarId:resolveAvatarId(r.avatarIds?.[index],r.colors[index]),
   }));
+  if (s.game === WEREWOLF) {
+    const summary = {...header,winner:r.winner,day:r.day};
+    return {summary,detail:{...summary,roster,settings:r.settings,composition:r.composition,roles:r.roles,dead:r.dead,scores:r.scores}};
+  }
   if (s.game === CIRCLE) {
     const board = circleView(r,null);
     const winner = board.players[board.winner].name;
@@ -73,8 +77,7 @@ export function deleteExpired(db, now, minutes, revision = null) {
     : db.prepare('DELETE FROM round_history WHERE ended_at <= ? AND EXISTS (SELECT 1 FROM room WHERE id = 1 AND revision = ?)').bind(cutoff,revision);
 }
 
-export async function readHistory(db, now, id, minutes, game, revision) {
-  await deleteExpired(db,now,minutes,revision).run();
+export async function readHistory(db, now, id, minutes, game) {
   const age = now - historyMs(minutes);
   const filter = game ? ' AND '+scope+' = ?' : '';
   const values = game ? [game] : [];

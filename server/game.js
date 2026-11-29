@@ -7,7 +7,7 @@ import {mode23} from './mode23.js';
 import {act as circleAction,startCircle} from './circle.js';
 import {shuffle} from './draw.js';
 import {hasParent,startProblem} from '../web/config.js';
-import {JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,GAMES,HISTORY_MINUTES} from '../web/games.js';
+import {JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,GAMES,HISTORY_MINUTES} from '../web/games.js';
 import {battleSettings,battleStartProblem,startBattle,submitBattleMove,selectBattleJob} from './battle.js';
 import {numberSettings,startNumberClash,submitNumberCard} from './number-clash.js';
 import {NUMBER_DEFAULTS} from '../web/number-clash-rules.js';
@@ -16,9 +16,12 @@ import {FOUR_DEFAULTS} from '../web/four-rules.js';
 import {TURN_GRACE_CHOICES} from '../web/time-settings.js';
 import {VERSION,newerVersion} from '../web/version.js';
 
+import {actWerewolf,startWerewolf,updateWolfSettings,wolfSettings,wolfStartProblem,WOLF_OPERATIONS} from './werewolf.js';
+
 const readyPlayers = (s,now) => gameMembers(s).filter(p => isOnline(p,now));
 
 function gameStartProblem(s, players) {
+  if (s.game === WEREWOLF) return wolfStartProblem(wolfSettings(s.wolfSettings),players.length);
   if (s.game === TIER) return startProblem(s.settings,players.length);
   if (isBattle(s.game)) return battleStartProblem(battleRoster(s).settings,players);
   const min = GAMES[s.game]?.min;
@@ -28,6 +31,7 @@ function gameStartProblem(s, players) {
 export const currentStartProblem = (s,now) => gameStartProblem(s,readyPlayers(s,now));
 
 function changeScreen(s,game) {
+  for (const p of s.players) delete p.wolfRecovery;
   s.game = game;
   s.scope = crypto.randomUUID();
   s.legacyRound = null;
@@ -113,6 +117,10 @@ export function action(s, p, a, now, clientVersion) {
     submitNumberCard(r,p.id,a,now);
     return;
   }
+  if (s.game === WEREWOLF && WOLF_OPERATIONS.includes(a.type)) {
+    actWerewolf(r,p.id,a,now,host);
+    return;
+  }
   requireGame((r?.id ?? null) === a.round && (r?.version ?? 0) === a.version,
     'ゲームが進みました。最新の画面で操作してください。',409,'stale');
   if (a.type === 'lobby' || a.type === 'backSettings' || a.type === 'end') {
@@ -120,12 +128,14 @@ export function action(s, p, a, now, clientVersion) {
       (a.type !== 'backSettings' || !playing(s)), '画面を移動できるのはホストです。');
     changeScreen(s,a.type === 'lobby' && a.scope !== undefined ? null : s.game);
   } else if (a.type === 'settings') {
-    requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR) && !playing(s),
+    requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF) && !playing(s),
       '設定変更は開始前か結果画面のホストのみです。');
     if (isBattle(s.game)) {
       s[battleStorage(s.game).settings] = battleSettings(battleRoster(s).settings,a.settings,gameMembers(s).slice(0,4).map(p => p.id),s.game === JOB_BATTLE);
     } else if (s.game === NUMBER_CLASH) {
       s.numberSettings = numberSettings({...NUMBER_DEFAULTS,...s.numberSettings},a.settings);
+    } else if (s.game === WEREWOLF) {
+      s.wolfSettings = updateWolfSettings(s.wolfSettings,a.settings,readyPlayers(s,now).length);
     } else if (s.game === FOUR) {
       s.fourSettings = fourSettings({...FOUR_DEFAULTS,...s.fourSettings},a.settings,gameMembers(s).map(p=>p.id));
     } else {
@@ -157,6 +167,10 @@ export function action(s, p, a, now, clientVersion) {
       s.round = startBattle(ids,settings,balanceTeams(ids,teams),now,s.game === JOB_BATTLE,s.common);
     } else if (s.game === NUMBER_CLASH) {
       s.round = startNumberClash(ids,{...NUMBER_DEFAULTS,...s.numberSettings},now,s.common);
+    } else if (s.game === WEREWOLF) {
+      s.round = startWerewolf(ids,wolfSettings(s.wolfSettings),now,s.common);
+      for (const player of s.players) delete player.wolfRecovery;
+      for (const player of players) player.wolfRecovery = player.token;
     } else if (s.game === FOUR) {
       s.round = startFour(ids,{...FOUR_DEFAULTS,...s.fourSettings},now,s.common);
     } else start(s,ids);
@@ -170,7 +184,7 @@ export function action(s, p, a, now, clientVersion) {
     r.host = s.host;
     requireGame(['place','bid','pass','reveal','lose','next'].includes(a.type),'不明な操作です。',400);
     actCircle(r,p.id,a);
-  } else if (isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR) {
+  } else if (isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF) {
     requireGame(false,'不明な操作です。',400);
   } else {
     requireGame(r && (r.ids.includes(p.id) || (host && a.type === 'next')), '次のラウンドをお待ちください。');

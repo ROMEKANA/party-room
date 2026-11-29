@@ -6,7 +6,7 @@ import worker from '../dist/server/index.js';
 import {releaseEntries} from '../web/release-data.js';
 import {VERSION} from '../web/version.js';
 import {PLAYER_AVATARS} from '../web/player-profile.js';
-import {BATTLE,JOB_BATTLE,FOUR,NUMBER_CLASH,GAMES} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,FOUR,NUMBER_CLASH,WEREWOLF,GAMES} from '../web/games.js';
 import {TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
 import {api} from '../server/api.js';
 import {shuffle} from '../server/draw.js';
@@ -52,8 +52,8 @@ function harness() {
     const response = await api(request,db,now);
     return {...await response.json(),status:response.status};
   };
-  async function join(name,avatarId = 'cat') {
-    const result = await req('join',{name,avatarId});
+  async function join(name,avatarId = 'cat',previousToken) {
+    const result = await req('join',{name,avatarId},previousToken);
     if (!result.token) return result;
     const {token} = result;
     const get = ()=>req('state',null,token);
@@ -1327,26 +1327,30 @@ test('update information keeps every past release and filters shared changes by 
   const tier = releaseEntries('tier');
   const circle = releaseEntries('circle-cross');
   const avatarRelease = '5.1.0';
-  assert.deepEqual(tier.map(entry=>entry.version),[avatarRelease,...all.slice(10).map(entry=>entry.version)]);
+  const previousReleases = all.filter(entry=>entry.version!==VERSION);
+  const byVersion = Object.fromEntries(all.map(entry=>[entry.version,entry]));
+  assert.deepEqual(tier.map(entry=>entry.version),[avatarRelease,...previousReleases.slice(10).map(entry=>entry.version)]);
   assert.deepEqual(circle.map(entry=>entry.version),[avatarRelease,'2.0.2','2.0.0']);
-  assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),[VERSION,'6.1.0',avatarRelease,'3.0.0']);
-  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[VERSION,'6.1.0',avatarRelease,'4.0.1','4.0.0']);
-  assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),[VERSION,avatarRelease,'5.0.0']);
-  assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),[VERSION,'6.0.0']);
-  assert.deepEqual(all.slice(0,10).map(entry=>entry.version),
-    [VERSION,'6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.equal(all[0].title,'時間制限システムの共通化');
-  assert.equal(all[0].changes.length,3);
-  assert.equal(all[1].title,'「名前の知らないあのゲーム」シリーズのバランスを調整');
-  assert.equal(all[2].title,'『せーので四目』を追加');
-  assert.equal(all[3].title,'プレイヤーアイコンと表示UIを刷新');
-  assert.equal(all[4].title,'『ナンバークラッシュ』を追加');
-  assert.equal(all[5].title,'ホーム画面用のアプリアイコン・名称を追加');
-  assert.ok(all[5].changes.every(change=>change.gameIds.length===0));
-  assert.equal(all[6].title,'「真・名前の知らないあのゲーム」に表記を統一');
-  assert.equal(all[7].title,'「真・名前の知らないあのゲーム」を追加');
-  assert.equal(all[8].title,'『名前の知らないあのゲーム』を追加');
-  assert.ok(all[9].changes.every(change=>change.gameIds.length===0));
+  assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),['6.1.1','6.1.0',avatarRelease,'3.0.0']);
+  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),['6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
+  assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),['6.1.1',avatarRelease,'5.0.0']);
+  assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),['6.1.1','6.0.0']);
+  assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),[VERSION]);
+  assert.deepEqual(all.slice(0,11).map(entry=>entry.version),
+    [VERSION,'6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.equal(all[0].title,'「人狼ゲーム」を追加');
+  assert.equal(byVersion['6.1.1'].title,'時間制限システムの共通化');
+  assert.equal(byVersion['6.1.1'].changes.length,3);
+  assert.equal(byVersion['6.1.0'].title,'「名前の知らないあのゲーム」シリーズのバランスを調整');
+  assert.equal(byVersion['6.0.0'].title,'『せーので四目』を追加');
+  assert.equal(byVersion[avatarRelease].title,'プレイヤーアイコンと表示UIを刷新');
+  assert.equal(byVersion['5.0.0'].title,'『ナンバークラッシュ』を追加');
+  assert.equal(byVersion['4.1.1'].title,'ホーム画面用のアプリアイコン・名称を追加');
+  assert.ok(byVersion['4.1.1'].changes.every(change=>change.gameIds.length===0));
+  assert.equal(byVersion['4.0.1'].title,'「真・名前の知らないあのゲーム」に表記を統一');
+  assert.equal(byVersion['4.0.0'].title,'「真・名前の知らないあのゲーム」を追加');
+  assert.equal(byVersion['3.0.0'].title,'『名前の知らないあのゲーム』を追加');
+  assert.ok(byVersion['2.0.3'].changes.every(change=>change.gameIds.length===0));
   assert.equal(tier[1].version,'2.0.2');
   assert.equal(tier[2].version,'2.0.1');
   const previous = tier.find(entry=>entry.version==='2.0.0');
@@ -2032,4 +2036,161 @@ test('room timing settings default for old rooms and apply independently of game
   await host.send('leave');
   await guest.send('leave');
   assert.deepEqual((await (await h.join('Next')).state()).common,common);
+});
+
+async function wolfRoom(h,options = {}) {
+  const people = [];
+  for (const name of ['A','B','C','D']) people.push(await h.join(name));
+  const [host] = people;
+  assert.equal((await host.send('browse',{choice:WEREWOLF})).status,200);
+  assert.equal((await host.send('choose',{choice:WEREWOLF})).status,200);
+  const settings = {firstAttack:false,firstExecution:true,publicVotes:false,firstWhite:true,
+    discussionSeconds:null,nightSeconds:null,voteSeconds:5,resultSeconds:null,...options};
+  assert.equal((await host.send('settings',{settings})).status,200);
+  return {host,people};
+}
+
+const wolfOperation = (p,s,type,fields = {}) => p.send(type,{phase:s.round.phase,turn:s.round.clock.turn,...fields});
+const wolfPayload = (s,type,fields = {}) => ({
+  id:crypto.randomUUID(),type,scope:s.scope,game:s.game,round:s.round.id,version:s.round.version,
+  phase:s.round.phase,turn:s.round.clock.turn,...fields,
+});
+
+async function wolfExecution(h,host,people) {
+  h.advance(1000);
+  const night = await host.state();
+  await Promise.all(people.map(p=>p.send('wolfReveal')));
+  await Promise.all(people.map(p=>wolfOperation(p,night,'wolfNightAction',
+    {target:p===host?'B':'A'}).then(result=>assert.equal(result.status,200))));
+  await Promise.all(people.map(p=>wolfOperation(p,night,'wolfDone').then(result=>assert.equal(result.status,200))));
+  h.advance(800);
+  const day = await host.state();
+  assert.equal(day.round.phase,'discussion');
+  assert.equal((await wolfOperation(host,day,'wolfDiscussion',{operation:'end'})).status,200);
+  h.advance(1000);
+  const vote = await host.state();
+  const wolf = Object.entries(h.raw().round.roles).find(([,role])=>role==='wolf')[0];
+  await Promise.all(people.map(p=>wolfOperation(p,vote,'wolfVote',{target:p.name===wolf?(wolf==='A'?'B':'A'):wolf})
+    .then(result=>assert.equal(result.status,200))));
+  h.advance(800);
+  const result = await host.state();
+  assert.equal(result.round.phase,'voteResult');
+  assert.equal(result.round.voteResult.executed,wolf);
+  assert.equal(result.round.voteResult.ballots,undefined);
+  return result;
+}
+
+test('werewolf API protects unrevealed seats and secrets through simultaneous actions and reconnect',async()=>{
+  const h = harness();
+  const {host,people} = await wolfRoom(h,{firstWhite:false});
+  assert.equal((await people[1].send('start')).status,409);
+  assert.equal((await host.send('start')).status,200);
+  const state = await host.state();
+  assert.equal(state.round.apparent,null);
+  assert.equal(state.round.intent,undefined);
+  assert.equal(state.round.roles,undefined);
+  const observer = await h.join('Observer');
+  assert.equal((await observer.state()).round.participant,false);
+  assert.equal((await observer.send('wolfReveal')).status,409);
+  const old = await h.req('state',null,host.token,{'X-App-Version':'6.1.1'});
+  assert.equal(old.state.round,null);
+  assert.equal(old.state.wolfSettings,undefined);
+
+  const seer = people.find(p=>h.raw().round.roles[p.name]==='seer');
+  const other = people.find(p=>p!==seer && p!==host);
+  assert.equal((await h.join(seer.name)).status,403);
+  assert.equal((await seer.send('wolfReveal')).status,200);
+  h.advance(1000);
+  const night = await seer.state();
+  assert.equal(night.round.intent.kind,'divine');
+  assert.equal((await wolfOperation(other,night,'wolfNightAction',{target:seer.name})).status,409);
+  const first = wolfPayload(night,'wolfNightAction',{target:other.name});
+  const alternate = wolfPayload(night,'wolfNightAction',{target:night.round.intent.targets.find(name=>name!==other.name)});
+  const submissions = await Promise.all([h.req('action',first,seer.token),h.req('action',alternate,seer.token)]);
+  assert.deepEqual(submissions.map(result=>result.status).sort(),[200,409]);
+  const accepted = submissions.find(result=>result.status===200);
+  assert.match(accepted.state.round.action.text,/人狼/);
+  assert.ok(!accepted.state.round.done.includes(seer.name));
+  for (const p of [observer,other,...(host===seer?[]:[host])]) {
+    const view = (await p.state()).round;
+    assert.equal(view.action,undefined);
+    assert.equal(view.logs.some(l=>l.private),false);
+  }
+  const resumed = await h.join(seer.name,'cat',seer.token);
+  assert.equal((await seer.get()).status,401);
+  const restored = await resumed.state();
+  assert.equal(restored.round.action.text,accepted.state.round.action.text);
+  assert.equal((await wolfOperation(resumed,restored,'wolfDone')).status,200);
+  assert.equal((await wolfOperation(resumed,restored,'wolfDone')).status,409);
+  const leave = await wolfOperation(resumed,restored,'leave');
+  assert.equal(leave.status,200);
+  assert.equal((await h.join(resumed.name)).status,403);
+  const reentered = await h.join(resumed.name,'cat',resumed.token);
+  assert.ok((await reentered.state()).round.done.includes(seer.name));
+  const recoveredAfterLostResponse = await h.join(seer.name,'cat',seer.token);
+  assert.ok((await recoveredAfterLostResponse.state()).round.done.includes(seer.name));
+  assert.equal((await reentered.get()).status,401);
+});
+
+test('werewolf finalizes once, retains cumulative points across matches, and resets only the selected data',async()=>{
+  const h = harness();
+  const {host,people} = await wolfRoom(h,{citizenPoints:4});
+  assert.equal((await host.send('start')).status,200);
+  assert.equal((await host.send('resetWolfPoints')).status,409);
+  const first = await wolfExecution(h,host,people);
+  const next = wolfPayload(first,'wolfNext');
+  const finished = await Promise.all([h.req('action',next,host.token),h.req('action',next,host.token)]);
+  assert.deepEqual(finished.map(response=>response.status),[200,200]);
+  const r = finished[0].state.round;
+  assert.equal(r.winner,'citizen');
+  assert.equal(Object.values(r.scores).filter(p=>p.earned===4).length,3);
+  const firstHistory = (await host.history(r.id)).record;
+  assert.deepEqual(firstHistory.scores,r.scores);
+  assert.equal(firstHistory.settings.citizenPoints,4);
+  for (const key of ['logs','voteResult','ballots','actions','confirmed']) assert.equal(firstHistory[key],undefined);
+  assert.equal((await host.history()).record.length,1);
+
+  assert.equal((await host.send('start')).status,200);
+  const second = await wolfExecution(h,host,people);
+  const after = (await wolfOperation(host,second,'wolfNext')).state.round;
+  for (const p of people) assert.equal(after.scores[p.name].total,r.scores[p.name].total+after.scores[p.name].earned);
+  assert.equal((await people[1].send('resetWolfHistory')).status,403);
+  assert.equal((await host.send('resetWolfPoints')).status,200);
+  assert.equal(h.raw().wolfTotals,undefined);
+  assert.deepEqual((await host.history(r.id)).record.scores,r.scores);
+  assert.equal((await host.history()).record.length,2);
+  assert.equal((await host.send('resetWolfHistory')).status,200);
+  assert.equal((await host.history()).record.length,0);
+});
+
+test('werewolf history expiry preserves active totals during a competing new finish, then clears them after the last expiry',async()=>{
+  const h = harness();
+  const {host,people} = await wolfRoom(h);
+  assert.equal((await host.send('commonSettings',{minutes:30})).status,200);
+  assert.equal((await host.send('start')).status,200);
+  const first = await wolfExecution(h,host,people);
+  const finished = (await wolfOperation(host,first,'wolfNext')).state.round;
+  const firstTotals = {...h.raw().wolfTotals};
+  assert.equal((await host.send('start')).status,200);
+  const second = await wolfExecution(h,host,people);
+  function makeOld(ms) {
+    const state = h.raw();
+    for (const player of state.players) player.seen += ms;
+    h.sqlite.prepare('UPDATE room SET revision=revision+1,state=? WHERE id=1').run(JSON.stringify(state));
+    h.advance(ms);
+  }
+  makeOld(30*60*1000);
+  const [history,response] = await Promise.all([host.history(finished.id),wolfOperation(host,second,'wolfNext')]);
+  assert.equal(history.status,404);
+  assert.equal(response.status,200);
+  const newResult = response.state.round;
+  for (const p of people) assert.equal(h.raw().wolfTotals[p.name],firstTotals[p.name]+newResult.scores[p.name].earned);
+  assert.equal((await host.history()).record.length,1);
+  makeOld(30*60*1000);
+  assert.equal((await host.history()).record.length,0);
+  assert.equal(h.raw().wolfTotals,undefined);
+  assert.equal((await host.send('start')).status,200);
+  assert.equal((await host.send('end')).status,200);
+  assert.equal((await host.history()).record.length,0);
+  assert.equal(h.raw().wolfTotals,undefined);
 });

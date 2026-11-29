@@ -5,7 +5,7 @@ import {PLAYER_NAME_ERROR,normalizePlayerName,resolveAvatarId,validPlayerName} f
 import {avatarPicker,renderPlayers} from './player-display.js';
 import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {placementProblem,remainingCards} from './placement.js';
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER} from './games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF} from './games.js';
 import {VERSION} from './version.js';
 import {lobby} from './party.js';
 import {circlePlay,circleSettings} from './circle.js';
@@ -13,12 +13,15 @@ import {battlePlayerMark,battleSettings,battleUI} from './battle.js';
 import {numberClashUI,numberSettings} from './number-clash.js';
 import {fourPlayer,fourResult,fourSettings,fourUI} from './four.js';
 import {dialogs,tierSettings} from './dialogs.js';
+import {werewolfUI,wolfPlayer} from './werewolf.js';
 
 let state = null, lastScreen = '', joining = false;
 let resultRound, resultPlayer;
 const battle = battleUI();
 const numberClash = numberClashUI();
 const four = fourUI();
+const werewolf = werewolfUI();
+let wolfRoster;
 let ownBoardRound, ownCardsHidden = false;
 const panel = dialogs(()=>state,(...args)=>sync.send(...args),(id,game)=>sync.history(id,game));
 const sync = connect((next,previous) => {
@@ -131,6 +134,7 @@ function renderRoomPlayers(s,select) {
     const scores = round?.scores;
     const score = !spectator && scores && Object.hasOwn(scores,id) ? scores[id] : undefined;
     const entry = {...player,roles,mark,score};
+    if (game===WEREWOLF && round) return wolfPlayer(entry,round);
     return game === FOUR && round ? fourPlayer(entry,round.pieces,s.playing ? round.order : []) : entry;
   });
   renderPlayers($('players'),players,{me,select,selected:resultPlayer,selectionLabel:id=>id+'のTier表'});
@@ -155,6 +159,13 @@ function render() {
   const numberGame = state?.game === NUMBER_CLASH;
   if (!numberGame || !r) numberClash.reset();
   const fourGame = state?.game === FOUR;
+  const wolfGame = state?.game === WEREWOLF;
+  document.documentElement.classList.toggle('wolf-game',wolfGame);
+  document.documentElement.classList.toggle('wolf-night',wolfGame && r?.phase==='night');
+  if (!wolfGame) {
+    werewolf.reset();
+    wolfRoster = undefined;
+  }
   if (!fourGame || !state?.playing) four.reset();
   if (!state) {
     lastScreen = '';
@@ -165,6 +176,19 @@ function render() {
   const s = state;
   const watching = isBattle(s.game) && r ? !r.players.some(p=>p.id===s.me) :
     s.players.find(p=>p.id===s.me)?.spectator;
+  if (wolfGame) {
+    const roster = JSON.stringify([s.roundPlayers ?? s.players,s.host,s.me,r?.dead,r?.roles,r?.scores]);
+    if (roster!==wolfRoster) {
+      wolfRoster = roster;
+      renderRoomPlayers(s);
+    }
+    lastScreen = '';
+    const root = $('party');
+    root.className = 'party-screen wolf-screen';
+    werewolf.render(root,s,(...args)=>sync.send(...args),sync.serverNow,panel.open);
+    panel.render();
+    return;
+  }
   if (!tierBoard) {
     const key = JSON.stringify(s);
     if (key !== lastScreen) {

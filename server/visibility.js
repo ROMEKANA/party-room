@@ -3,7 +3,7 @@ import {currentInput, lifeStatus, orderedCards} from './round.js';
 import {consensusProgress,consensusView} from './consensus.js';
 import {currentCardId} from './placement.js';
 import {judgeId} from './mode23.js';
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER} from '../web/games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF} from '../web/games.js';
 import {currentStartProblem} from './game.js';
 import {view as circleView} from './circle.js';
 import {battleView} from './battle.js';
@@ -13,6 +13,8 @@ import {FOUR_DEFAULTS} from '../web/four-rules.js';
 import {NUMBER_DEFAULTS} from '../web/number-clash-rules.js';
 import {resolveAvatarId} from '../web/player-profile.js';
 import {DEFAULTS,TIERS} from '../web/config.js';
+
+import {werewolfView,wolfSettings} from './werewolf.js';
 
 export function visible(s, id, now) {
   const r = s.game === TIER ? s.round : null;
@@ -55,6 +57,16 @@ export function visible(s, id, now) {
     state.battle = battleRoster(s);
     if (s.round) {
       state.round = battleView(s.round,id,roundPlayers(s,now));
+    }
+    return state;
+  }
+  if (s.game === WEREWOLF) {
+    state.wolfSettings = wolfSettings(s.wolfSettings);
+    if (s.round) {
+      state.round = werewolfView(s.round,id);
+      state.roundPlayers = roundPlayers(s,now).map(p=>({
+        ...p, mark:state.round.done.includes(p.id)?'done':null,
+      }));
     }
     return state;
   }

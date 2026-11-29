@@ -8,9 +8,10 @@ const MARKS = {
 let textContext;
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('ja',{granularity:'grapheme'}) : null;
 
-export function playerAvatar(player,{self = false,mark,marker} = {}) {
+export function playerAvatar(player,{self = false,mark,marker,dead = false} = {}) {
   const id = resolveAvatarId(player.avatarId,player.color);
   const icon = el('span','avatar'+(self ? ' self' : ''));
+  icon.classList.toggle('avatar-muted',dead);
   const image = el('img');
   image.src = './player-'+id+'.png';
   image.alt = '';
@@ -55,7 +56,7 @@ function label(cls,value,weight,wrap = false) {
 }
 
 export function playerDisplay(player,options = {}) {
-  const {id,roles = [],score,mark,marker,online} = player;
+  const {id,roles = [],score,scoreLabel,mark,marker,online,dead} = player;
   const selected = options.selected === id;
   const person = options.select ? button('',()=>options.select(id),'person player-tab') : el('div','person');
   person.classList.toggle('offline',online === false);
@@ -67,11 +68,11 @@ export function playerDisplay(player,options = {}) {
   const content = el('span','player-content');
   // Room for an icon, the line heights at their font ratios, and the gaps.
   content.style.setProperty('--player-units',1.56+(roles.length ? .53 : 0)+(score != null ? .50 : 0));
-  content.append(playerAvatar(player,{self:id === options.me,mark,marker}),label('player-name',id,700,true));
+  content.append(playerAvatar(player,{self:id === options.me,mark,marker,dead}),label('player-name',id,700,true));
   if (roles.length) content.append(label('roles',roles.join('・'),700));
   if (score != null) {
     const points = label('player-score',score,750);
-    points.setAttribute('aria-label',score+'点');
+    points.setAttribute('aria-label',scoreLabel ?? score+'点');
     content.append(points);
   }
   person.title = [id,...roles,...(online === false ? ['切断中'] : [])].join('・');

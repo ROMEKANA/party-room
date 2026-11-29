@@ -410,3 +410,70 @@ nav button{padding-inline:6px}
   display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:center; justify-items:center;
   height:82%; max-width:80%; aspect-ratio:1;
 }
+
+/* Werewolf shares the room roster, controls and timer. */
+.wolf-game{background:#fff;color:#20302d}
+.wolf-night{background:#101115;color:#f2f0f5;color-scheme:dark}
+.wolf-night .app .brand,.wolf-night .app .brand-version{color:#f2f0f5}
+.wolf-night .app .person .player-name,.wolf-night .app .person .roles,.wolf-night .timed-turn{color:#efedf3}
+.wolf-night #nav .icon-button,.wolf-night .control,.wolf-night .wolf-target{background:#252731;color:#f2f0f5;border-color:#555968}
+.wolf-night .wolf-tabs .selected{background:#e8deff;color:#271d36}
+.wolf-night .wolf-screen .primary{background:#e8deff;color:#271d36}
+.wolf-night .wolf-action-result,.wolf-night .wolf-composition>div,.wolf-night .wolf-log li{background:#20212a;border-color:#414451}
+.wolf-night .wolf-own-role,.wolf-night .wolf-log small,.wolf-night .wolf-note{color:#d9d1e2}
+.wolf-night .wolf-timer .progress-track{background:#303240}
+.wolf-night .wolf-timer .timed-turn-bar{background:#d6b9ff}
+.wolf-night .dialog,.wolf-night .dialog select{color-scheme:light}
+.wolf-night .dialog .control{background:#f8f8f2;color:#293f38;border-color:#ccd6c5}
+.wolf-night .dialog .selected{background:#dce9d9;color:#293f38}
+.wolf-game .overlay{z-index:6}
+.avatar-muted img{filter:grayscale(1);opacity:.55}
+.wolf-art{background:#191c31;background:radial-gradient(ellipse at 50% 72%,#626184,#191c31 72%)}
+.wolf-art img{display:block;height:75%;max-width:80%;object-fit:contain;filter:drop-shadow(0 5px 12px #0d0c19aa)}
+.wolf-layout{height:100%;display:flex;flex-direction:column;min-height:0;gap:clamp(4px,1.1dvh,11px)}
+.wolf-timer,.wolf-nav,.wolf-footer{flex:none}
+.wolf-tabs{display:flex;justify-content:center;gap:5px}
+.wolf-tabs .control{flex:1;white-space:nowrap;padding:3px;min-width:0;font-size:clamp(.77rem,3.5vw,.94rem)}
+.wolf-tabs .selected{background:#dce9df;color:#173c29;border-color:#6c987e}
+.wolf-body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(4px,1.2dvh,12px)}
+.wolf-body:not(.wolf-log-panel)>:is(.primary,.wolf-actions,.wolf-discussion-actions){width:min(100%,30rem);align-self:center}
+.wolf-switches,.wolf-role-settings,.wolf-composition,.wolf-vote-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(3px,.85dvh,7px)}
+.wolf-switches label{margin:0;display:flex;align-items:center;justify-content:space-between;min-width:0;font-size:clamp(.7rem,3.2vw,.92rem);gap:4px}
+.wolf-switches select{width:3.65rem;min-width:0}
+.wolf-role-stepper{display:grid;grid-template-columns:minmax(0,1fr) 23px 1ch 23px;align-items:center;gap:3px;border:1px solid #e0e4e2;border-radius:7px;padding:1px 4px;min-width:0}
+.wolf-role-stepper strong{font-size:clamp(.68rem,3.3vw,.91rem);overflow-wrap:anywhere}
+.wolf-role-stepper .control{height:clamp(24px,4.2dvh,36px);min-height:0;padding:0;font-size:.72rem}
+.wolf-count{text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
+.wolf-role-stepper>.wolf-count:last-child{grid-column:3}
+.wolf-own-role,.wolf-phase-result,.wolf-winner,.wolf-countdown,.wolf-note{text-align:center;margin:0}
+.wolf-own-role,.wolf-phase-result{font-size:clamp(1rem,4.9vw,1.4rem)}
+.wolf-winner{font-size:clamp(1.38rem,7vw,2.25rem)}
+.wolf-countdown{font-size:clamp(2.5rem,13vw,5.5rem);font-variant-numeric:tabular-nums;line-height:1.05}
+.wolf-note{font-size:.88rem;line-height:1.35}
+.wolf-start-problem{color:#8a352e}
+.wolf-actions{display:flex;gap:8px}
+.wolf-target{flex:1;min-width:0;padding:6px 10px;border:1px solid #ccd6c5;border-radius:8px;background:#fff;font:inherit}
+.wolf-actions .primary{width:auto;flex-grow:1}
+.wolf-target+.primary{flex-grow:0}
+.wolf-action-result,.wolf-public-night{padding:8px 10px;border:1px solid #dde5de;border-radius:10px;text-align:center;margin:0;font-size:1rem}
+.wolf-public-night p{margin:2px 0;line-height:1.25}
+.wolf-wait{background:#fff;color:#24372e;border:1px solid #dce4df;border-radius:12px;flex:1;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:10px}
+.wolf-wait button{background:#fff;border:1px solid #bac7bf;border-radius:8px;min-width:80px;padding:7px}
+.wolf-composition,.wolf-vote-grid,.wolf-log{list-style:none;margin:0;padding:0}
+.wolf-composition>div,.wolf-vote-grid li,.wolf-log li{border:1px solid #dce4df;border-radius:8px;padding:3px 6px;min-width:0}
+.wolf-composition dt,.wolf-composition dd,.wolf-vote-grid li{font-size:clamp(.74rem,3.5vw,.94rem);line-height:1.2;overflow-wrap:anywhere}
+.wolf-composition dd{margin:2px 0 0}
+.wolf-vote-grid li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 4px}
+.wolf-vote-grid small{grid-column:1/-1;font-size:.74rem}
+.wolf-log-panel{justify-content:flex-start}
+.wolf-log{flex:1;overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.wolf-log li{display:grid;gap:2px;margin-bottom:5px;padding:6px 9px;font-size:.9rem}
+.wolf-log small{color:#53675b;font-size:.75rem}
+.wolf-night-notice{position:fixed;inset:0;z-index:5;background:#101115;display:grid;place-items:center;color:#f4edf8;padding:16px}
+.wolf-night-card{width:min(100%,340px);text-align:center;padding:26px;background:#242230;border:1px solid #585268;border-radius:16px}
+.wolf-night-card h2{margin:0 0 18px;font-size:clamp(1.1rem,5.4vw,1.5rem)}
+.wolf-concealed>:not(.wolf-night-notice){visibility:hidden}
+.wolf-guide{display:grid;gap:5px;margin:0;line-height:1.5;font-size:.9rem}
+.wolf-guide dt{font-weight:700}
+.wolf-guide dd{margin:0 0 9px}
+.wolf-history{display:grid;gap:10px}

@@ -1,12 +1,18 @@
 import {VERSION,newerVersion} from './version.js';
 import {isAvatarId} from './player-profile.js';
+import {WEREWOLF} from './games.js';
 
+const WOLF_RECOVERY = 'party-room-wolf-recovery:';
 const TOKEN = 'tier-studio-session';
 const NAME = 'tier-studio-name';
 const AVATAR = 'party-room-avatar';
 const REFRESH = 'party-room-refresh';
 export const storedName = () => localStorage.getItem(NAME) ?? '';
 export const storedAvatarId = () => localStorage.getItem(AVATAR);
+function wolfRecovery(name) {
+  try { return JSON.parse(localStorage.getItem(WOLF_RECOVERY+name)); } catch { return null; }
+}
+
 const makeId = () => globalThis.crypto.randomUUID?.() ??
   '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c =>
     (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c)/4)))).toString(16));
@@ -57,6 +63,12 @@ export function connect(onState,onError,onClose,onUpdate) {
         online = data.online;
         const old = state;
         state = data.state;
+        if (token && state.game===WEREWOLF && (!state.round || state.round.participant)) {
+          const round = state.round?.id ?? null;
+          if (data.wolfRecovery || wolfRecovery(state.me)?.round!==round) {
+            localStorage.setItem(WOLF_RECOVERY+state.me,JSON.stringify({round,key:data.wolfRecovery ?? token}));
+          }
+        }
         onState(state,old);
       } else if (data.unchanged && failures) onState(state,state);
     }
@@ -95,7 +107,8 @@ export function connect(onState,onError,onClose,onUpdate) {
   }
   async function join(name, avatarId, automatic = false) {
     if (!automatic && available()) throw Object.assign(new Error('アプリを更新してください。'),{code:'updateRequired'});
-    const data = await request('join',{name,avatarId},automatic ? token : null);
+    const key = wolfRecovery(name)?.key ?? (automatic?token:null);
+    const data = await request('join',{name,avatarId},key);
     generation++;
     revision = at = -1;
     token = data.token;

@@ -2,18 +2,21 @@ import {action,checkScope} from './game.js';
 import {readHistory} from './history.js';
 import {GameError, HEARTBEAT_MS, connected, isExpired, join, members, playing, reconcile, requireGame} from './room.js';
 import {update} from './store.js';
-import {BATTLE,JOB_BATTLE,GAME_IDS,FOUR,NUMBER_CLASH,TIER,isBattle} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,GAME_IDS,FOUR,NUMBER_CLASH,TIER,WEREWOLF,isBattle} from '../web/games.js';
 import {VERSION,newerVersion} from '../web/version.js';
 import {visible} from './visibility.js';
 import {advanceBattle} from './battle.js';
 import {advanceNumberClash} from './number-clash.js';
 import {advanceFour} from './four.js';
 
+import {advanceWerewolf,WOLF_OPERATIONS} from './werewolf.js';
+
 function progressTurn(s,now) {
-  if (!s.round || !(isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR)) return;
+  if (!s.round || !(isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF)) return;
   const present = new Set(members(s).map(p => p.id));
   const departed = new Set(s.round.ids.filter(id => !present.has(id)));
-  if (s.game === NUMBER_CLASH) advanceNumberClash(s.round,now,departed);
+  if (s.game === WEREWOLF) advanceWerewolf(s.round,now,departed);
+  else if (s.game === NUMBER_CLASH) advanceNumberClash(s.round,now,departed);
   else if (s.game === FOUR) advanceFour(s.round,now,departed);
   else advanceBattle(s.round,now,departed);
 }
@@ -22,7 +25,8 @@ const json = (value,status = 200) => Response.json(value,{status,headers:{'Cache
 export async function api(request, db, now = Date.now()) {
   const {pathname:path,searchParams} = new URL(request.url);
   const clientVersion = request.headers.get('X-App-Version');
-  const unsupported = game => (game === JOB_BATTLE && (!clientVersion || newerVersion('5.0.0',clientVersion))) ||
+  const unsupported = game => (game === WEREWOLF && (!clientVersion || newerVersion('7.0.0',clientVersion))) ||
+    (game === JOB_BATTLE && (!clientVersion || newerVersion('5.0.0',clientVersion))) ||
     (game === BATTLE && clientVersion && newerVersion('3.0.0',clientVersion)) ||
     (game === NUMBER_CLASH && (!clientVersion || newerVersion('5.0.0',clientVersion))) ||
     (game === FOUR && (!clientVersion || newerVersion('5.2.0',clientVersion)));
@@ -35,9 +39,9 @@ export async function api(request, db, now = Date.now()) {
         reconcile(s,now);
         const p = join(s,name,now,token,avatarId);
         progressTurn(s,now);
-        return {id:p.id,token:p.token,pruneHistory:true};
+        return {id:p.id,token:p.token,wolfRecovery:p.wolfRecovery,pruneHistory:true};
       },now);
-      return reply(updated,updated.result.id,now,unsupported,{token:updated.result.token});
+      return reply(updated,updated.result.id,now,unsupported,{token:updated.result.token,wolfRecovery:updated.result.wolfRecovery});
     }
     const isAction = path === '/api/action' && request.method === 'POST';
     const history = path.match(/^\/api\/history(?:\/([a-f0-9-]{36}))?$/i);
@@ -55,25 +59,35 @@ export async function api(request, db, now = Date.now()) {
       reconcile(s,now);
       if (!p) return {disconnected:true};
       id = p.id;
+      const wasPlaying = playing(s);
       progressTurn(s,now);
+      if (isAction && s.game===WEREWOLF && wasPlaying && !playing(s)) {
+        return {error:new GameError('対戦が終了しました。結果画面を確認してください。',409,'stale')};
+      }
       if (isAction) {
         requireGame(typeof a.id === 'string' && /^[a-f0-9-]{36}$/i.test(a.id),'操作IDが無効です。',400);
         if (!p.last.includes(a.id)) {
           if (unsupported(s.game)) {
             return {error:new GameError('アプリを更新してください。',409,'updateRequired')};
           }
-          const resetHistory = a.type === 'resetHistory';
-          if (resetHistory) {
+          const resetHistory = a.type === 'resetHistory' || a.type === 'resetWolfHistory';
+          const resetWolfPoints = a.type === 'resetWolfPoints';
+          if (resetHistory || resetWolfPoints) {
             checkScope(s,a);
             requireGame(playing(s) || (clientVersion ? !newerVersion(VERSION,clientVersion) : a.scope !== undefined),
               'アプリを更新してください。',409,'updateRequired');
             requireGame(s.host === p.id,'履歴をリセットできるのはホストです。',403,'forbidden');
-            s.historyVersion = a.id;
+            const wolfReset = a.type!=='resetHistory' || s.game===WEREWOLF || s.game===null;
+            requireGame(!wolfReset || s.game!==WEREWOLF || !playing(s),'人狼ゲームの対戦中は消去できません。');
+            requireGame(a.type==='resetHistory' || s.game===WEREWOLF,'人狼ゲームの設定を開いてください。');
+            if (resetHistory) s.historyVersion = a.id;
+            if (wolfReset) delete s.wolfTotals;
+            if (resetHistory && wolfReset) delete s.wolfLatestEndedAt;
           } else {
             try {
               action(s,p,a,now,clientVersion);
             } catch (error) {
-              if (!['battleMove','numberCard','fourColumn'].includes(a.type) || !(error instanceof GameError)) throw error;
+              if (!['battleMove','numberCard','fourColumn',...WOLF_OPERATIONS].includes(a.type) || !(error instanceof GameError)) throw error;
               // A late or invalid action can still move a deadline forward for everyone.
               return {error};
             }
@@ -83,15 +97,16 @@ export async function api(request, db, now = Date.now()) {
           return {resetHistory,retentionChanged:a.type === 'commonSettings' && Object.hasOwn(a,'minutes')};
         }
       }
+      if (isHistory) return {pruneHistory:true};
     },now);
     requireGame(!updated.result?.disconnected,'同名での再接続、または退出により接続が終了しました。',401,'disconnected');
     if (updated.result?.error) throw updated.result.error;
     if (isHistory) {
-      const {state,revision} = updated;
+      const {state} = updated;
       const game = searchParams.get('game');
       requireGame(game === null || game === 'all' || GAME_IDS.includes(game),'履歴の対象が無効です。',400);
       const record = await readHistory(db,now,history[1] ?? null,state.common.historyMinutes,
-        game === 'all' ? null : game ?? state.game,revision);
+        game === 'all' ? null : game ?? state.game);
       if (!record) return json({error:'この履歴は削除されたか、表示期限が過ぎました。',code:'historyExpired'},404);
       if (!history[1]) return json({at:now,record:record.filter(item=>!unsupported(item.gameId))});
       if (unsupported(record.gameId)) return json({error:'アプリを更新してください。',code:'updateRequired'},409);
@@ -127,9 +142,10 @@ function reply({state,revision},id,now,unsupported,extra={}) {
   if (unsupported(view.game)) {
     Object.assign(view,{game:null,round:null,playing:false});
     delete view.battle;
-    if (view.numberSettings || view.fourSettings) delete view.roundPlayers;
+    if (view.numberSettings || view.fourSettings || view.wolfSettings) delete view.roundPlayers;
     delete view.numberSettings;
     delete view.fourSettings;
+    delete view.wolfSettings;
   }
   if (unsupported(view.selectedGame)) view.selectedGame = TIER;
   return json({revision,at:now,version:VERSION,online:onlineMask(state,now),state:view,...extra});

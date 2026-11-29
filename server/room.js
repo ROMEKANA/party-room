@@ -1,5 +1,5 @@
 import {DEFAULTS,hasParent,rightNeighbor} from '../web/config.js';
-import {BATTLE,JOB_BATTLE,isBattle,CIRCLE,DEFAULT_HISTORY_MINUTES,GAMES,TIER} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,isBattle,CIRCLE,DEFAULT_HISTORY_MINUTES,GAMES,TIER,WEREWOLF} from '../web/games.js';
 import {BATTLE_DEFAULTS} from '../web/battle-rules.js';
 import {JOB_BATTLE_FIXED} from '../web/battle-jobs.js';
 import {randomTopic} from './topics.js';
@@ -159,7 +159,7 @@ export const isExpired = (p,now) => p.seen + ONLINE_MS + HOST_GRACE_MS <= now;
 function removeMember(s,p) {
   if (s.fourSettings) delete s.fourSettings.starter;
   p.left = true;
-  p.token = null;
+  if (s.game!==WEREWOLF || !p.wolfRecovery) p.token = null;
   // Keep a departed match participant available for same-name recovery and legacy match views.
   if (!s.round?.ids.includes(p.id)) s.players = s.players.filter(person => person !== p);
 }
@@ -188,6 +188,8 @@ export function join(s, name, now, token, avatarId) {
     p.seen = Math.max(p.seen,now);
     return p;
   }
+  const protectedSeat = s.game===WEREWOLF && s.round?.ids.includes(id) && p?.wolfRecovery;
+  requireGame(!protectedSeat || token===p.wolfRecovery || token===p.token,'この名前は人狼ゲームに参加中です。元のブラウザーから再接続してください。',403,'protectedSeat');
   const present = members(s);
   if (!p || p.left) {
     requireGame(present.length < ROOM_MAX, '満員です。同じ名前での復帰は可能です。', 409, 'full');
@@ -196,7 +198,7 @@ export function join(s, name, now, token, avatarId) {
     const free = Array.from({length:ROOM_MAX}, (_,i) => i).filter(color => !used.has(color));
     const historical = new Set(s.players.map(person => person.color));
     const color = p && free.includes(p.color) ? p.color : free.find(value => !historical.has(value)) ?? free[0];
-    if (!p || !playing(s)) {
+    if (!p || (!playing(s) && !protectedSeat)) {
       s.players = s.players.filter(person => person !== p);
       p = {id,color};
       s.players.push(p);

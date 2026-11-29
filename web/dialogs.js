@@ -4,11 +4,13 @@ import {playerDisplay} from './player-display.js';
 import {$,button,cardDescription,el,fit} from './board.js';
 import {consensusDetail} from './consensus.js';
 import {historyDetail,historyList} from './history.js';
-import {JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,GAME_IDS,HISTORY_MINUTES} from './games.js';
+import {JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,WEREWOLF,GAMES,GAME_IDS,HISTORY_MINUTES} from './games.js';
 import {CIRCLE_RULES,circleSettings} from './circle.js';
 import {BATTLE_RULES,JOB_BATTLE_RULES,battleSettings,jobDetails} from './battle.js';
 import {NUMBER_RULES,numberSettings} from './number-clash.js';
 import {FOUR_RULES,fourSettings} from './four.js';
+import {WOLF_GUIDE} from './werewolf-guide.js';
+import {wolfDetails,wolfSettingsPanel,wolfTabs} from './werewolf.js';
 import {gameCard} from './party.js';
 import {releaseHistory} from './releases.js';
 import {setting} from './settings.js';
@@ -22,7 +24,7 @@ export function dialogs(getState,send,loadHistory) {
   let historyTimer;
   const historyBoard = new ResizeObserver(entries=>entries.forEach(({target})=>fit(target)));
   const readingPanels = ['rules','ruleList','roundHistory','releaseHistory'];
-  const stablePanels = ['settings','menu','resetHistory','gameList','commonSettings','playerManagement','battleJobDetail'];
+  const stablePanels = ['settings','menu','resetHistory','gameList','commonSettings','playerManagement','battleJobDetail','resetWolfHistory','resetWolfPoints','wolfEndDiscussion'];
   const refreshOnReturn = () => {
     if (!document.hidden && panel?.kind === 'roundHistory') refreshHistory(panel);
   };
@@ -125,6 +127,7 @@ export function dialogs(getState,send,loadHistory) {
       panel = null;
     }
     const releasesOpen = panel?.kind === 'releaseHistory';
+    if (panel?.kind==='wolfEndDiscussion' && (r?.phase!=='discussion' || r.clock.turn!==panel.data.turn)) panel = null;
     if (panel && ['move','submit'].includes(panel.kind) &&
         panel.draftRevision !== r?.draftRevision) panel = null;
     if (panel && !readingPanels.includes(panel.kind) && !stablePanels.includes(panel.kind) &&
@@ -147,7 +150,7 @@ export function dialogs(getState,send,loadHistory) {
       stablePanels.includes(kind) ? null : r?.version,r?.input?.id,
       ['input','ownCards'].includes(kind) && r?.mode===4 ? r.ownCards : null,
       kind==='settings'?[s?.settings,s?.host,r?.phase,tab===1?s?.players.map(p=>[p.id,p.left]):null,
-        s?.battle,s?.numberSettings,s?.fourSettings,isBattle(s?.game) || s?.game===FOUR ? s.players : null]:null,
+        s?.battle,s?.numberSettings,s?.fourSettings,s?.wolfSettings,isBattle(s?.game) || s?.game===FOUR ? s.players : null]:null,
       ['menu','playerManagement'].includes(kind)?[s?.host,s?.players.map(p=>[p.id,p.online,p.spectator,p.avatarId]),r?.phase]:null,
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
       kind==='commonSettings'?[s?.common,s?.host,s?.playing]:null]);
@@ -169,7 +172,7 @@ export function dialogs(getState,send,loadHistory) {
     problem = '';
     const titles = {battleJobDetail:'職業と行動の詳細',releaseHistory:'アップデート情報',settings:'ゲーム設定',rules:active.data?.fromList ? GAMES[active.game].title+'の遊び方' : '遊び方',ruleList:'ゲームルール',menu:'ルームメニュー',
       input:'単語を提出',topic:'お題を決める',vote:'配置に投票',confirmTurn:'あなたの番です',
-      preview:'カード詳細',move:'カード詳細',ownCards:'自分の投稿',editWord:'投稿を修正',history:'誤答の詳細',roundHistory:active.record?(active.card && active.record.mode===4?'カード詳細':'履歴の結果'):'対戦履歴',resetHistory:'履歴をリセット',end:'ゲームを途中終了',leave:'ルームから退出',
+      preview:'カード詳細',move:'カード詳細',ownCards:'自分の投稿',editWord:'投稿を修正',history:'誤答の詳細',roundHistory:active.record?(active.card && active.record.mode===4?'カード詳細':'履歴の結果'):'対戦履歴',resetHistory:'履歴をリセット',resetWolfHistory:'人狼の履歴を消去',resetWolfPoints:'人狼の累積得点を消去',wolfEndDiscussion:'議論を終了',end:'ゲームを途中終了',leave:'ルームから退出',
       submit:r?.mode===4?'最終確定':'回答を提出',judge:'お題の回答を判定',player:'プレイヤー操作',playerManagement:'プレイヤー管理',commonSettings:'共通設定',gameList:'ゲーム一覧',lobby:'ロビーに戻る',circleLog:'テーブルの記録'};
     const head = el('div','modal-head');
     const title = el('h2','',titles[kind]);
@@ -372,11 +375,23 @@ export function dialogs(getState,send,loadHistory) {
         text(!active.selected && active.list ? '保存されている対戦履歴はありません。' : '履歴を読み込み中…');
       }
     } else if (kind==='resetHistory') {
-      text(s.game?'選択中のゲームの履歴をすべて削除しますか？':'すべてのゲームの履歴を削除しますか？');
+      text(s.game===WEREWOLF?'人狼ゲームの履歴と累積得点をすべて消去しますか？':
+        s.game?'選択中のゲームの履歴をすべて削除しますか？':'すべてのゲームの履歴と人狼ゲームの累積得点を消去しますか？');
       actions(button('キャンセル',()=>open('menu')),
         button('すべて削除',async()=>{
           if (await act('resetHistory')) open('roundHistory');
         },'control danger'));
+    } else if (kind==='resetWolfHistory' || kind==='resetWolfPoints') {
+      text(kind==='resetWolfHistory'?'人狼ゲームの履歴と全プレイヤーの累積得点を消去しますか？':
+        '全プレイヤーの人狼ゲームの累積得点を消去しますか？ 対戦履歴は残ります。');
+      actions(button('キャンセル',()=>{open('settings');tab=1;render(true);}),
+        button('消去する',async()=>{
+          if (await act(kind)) {open('settings');tab=1;render(true);}
+        },'control danger'));
+    } else if (kind==='wolfEndDiscussion') {
+      text('議論を終了して次のフェーズへ進みますか？');
+      actions(button('キャンセル',close),
+        button('議論終了',()=>done('wolfDiscussion',{phase:'discussion',turn:active.data.turn,operation:'end'}),'primary'));
     } else if (kind==='history') {
       const miss = r.history[tab];
       text(miss.word,'dialog-word');
@@ -402,6 +417,10 @@ export function dialogs(getState,send,loadHistory) {
       actions(button('不正解',()=>done('judge',{win:false})),button('正解',()=>done('judge',{win:true}),'primary'));
     } else if (kind==='battleJobDetail') {
       jobDetails(body,active.data.player,active.data.action);
+    } else if (kind==='settings' && s.game===WEREWOLF) {
+      body.append(wolfTabs(['基本','詳細'],tab,index=>{tab=index;render(true);}));
+      if (tab===1) wolfDetails(body,s,act,open);
+      else wolfSettingsPanel(body,s,act,0);
     } else if (kind==='settings' && (isBattle(s.game) || s.game===NUMBER_CLASH || s.game===FOUR)) {
       const tabs = el('div','action-row');
       ['基本','詳細'].forEach((label,i)=>tabs.append(button(label,()=>{tab=i;render(true);},i===tab?'selected control':'control')));
@@ -415,6 +434,13 @@ export function dialogs(getState,send,loadHistory) {
     } else if (kind==='settings') {
       tierSettings(body,s,tab,i=>{tab=i;render(true);},patch=>act('settings',{settings:patch}),()=>open('resetHistory'));
       if (s.host===s.me) body.append(button('決定',close,'primary settings-done'));
+    } else if (kind==='rules' && active.game===WEREWOLF) {
+      body.append(wolfTabs(WOLF_GUIDE.map(([label])=>label),tab,index=>{tab=index;render(true);}));
+      const rules = el('dl','wolf-guide');
+      for (const [name,description] of WOLF_GUIDE[tab][1]) {
+        rules.append(el('dt','',name),el('dd','',description));
+      }
+      body.append(rules);
     } else if (kind==='rules' && (isBattle(active.game) || active.game===CIRCLE || active.game===NUMBER_CLASH || active.game===FOUR)) {
       const rules = el('dl','circle-settings');
       for (const [name,description] of active.game===JOB_BATTLE ? JOB_BATTLE_RULES : isBattle(active.game) ? BATTLE_RULES : active.game===NUMBER_CLASH ? NUMBER_RULES : active.game===FOUR ? FOUR_RULES : CIRCLE_RULES) rules.append(el('dt','',name),el('dd','',description));
@@ -443,7 +469,7 @@ export function dialogs(getState,send,loadHistory) {
       if (s.game===CIRCLE && r) items.push(['≡ テーブルの記録','circleLog']);
       for (const [name,view] of items) menu.append(button(name,()=>open(view)));
       if (s.host===s.me) {
-        menu.append(button('▤ 履歴をリセット',()=>open('resetHistory')));
+        if (s.game!==WEREWOLF || !s.playing) menu.append(button('▤ 履歴をリセット',()=>open('resetHistory')));
         if (s.playing) menu.append(button('■ ゲーム途中終了',()=>open('end')));
         if (s.game) menu.append(button('⌂ ロビーに戻る',()=>s.playing?open('lobby'):done('lobby')));
       }

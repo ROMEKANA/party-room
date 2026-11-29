@@ -1,3 +1,6 @@
+import {WOLF_MIN,WOLF_MAX} from './werewolf-rules.js';
+
+export const WEREWOLF = 'werewolf';
 export const TIER = 'tier';
 export const CIRCLE = 'circle-cross';
 export const BATTLE = 'unknown-battle';
@@ -11,6 +14,7 @@ export const GAMES = {
   [BATTLE]: {title:'名前の知らないあのゲーム', min:2, max:10, modeMax:{boss:4}},
   [JOB_BATTLE]: {title:'真・名前の知らないあのゲーム', min:2, max:10},
   [NUMBER_CLASH]: {title:'ナンバークラッシュ', min:2, max:6},
+  [WEREWOLF]: {title:'人狼ゲーム', min:WOLF_MIN, max:WOLF_MAX},
   [FOUR]: {title:'せーので四目', min:2, max:4},
 };
 export const GAME_IDS = Object.keys(GAMES);

@@ -1,4 +1,4 @@
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER} from './games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF} from './games.js';
 import {BATTLE_MODES} from './battle-rules.js';
 import {battleHistory,battleOutcome} from './battle.js';
 import {numberHistory} from './number-clash.js';
@@ -8,6 +8,9 @@ import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {MODES} from './config.js';
 import {renderPlayers} from './player-display.js';
 import {button,cardDescription,drawRows,el,fit,progress,resultSummary,showLife,showProgress} from './board.js';
+
+import {wolfHistory,wolfPlayer} from './werewolf.js';
+import {WOLF_TEAMS} from './werewolf-rules.js';
 
 const DIFFICULTIES = {easy:'簡単',normal:'普通',hard:'難しい'};
 const time = new Intl.DateTimeFormat('ja-JP',{
@@ -29,6 +32,12 @@ export function historyList(body,records,select,scrollTop) {
     const circle = record.gameId===CIRCLE;
     if (record.gameId===NUMBER_CLASH) {
       row.append(timestamp,el('strong','history-topic',game.title),el('span','history-meta',record.count+'人'));
+      list.append(row);
+      continue;
+    }
+    if (record.gameId===WEREWOLF) {
+      row.append(timestamp,el('span','history-game',game.title),
+        el('strong','history-topic',WOLF_TEAMS[record.winner]+'の勝利'),el('span','history-meta',record.count+'人 ／ '+record.day+'日間'));
       list.append(row);
       continue;
     }
@@ -54,6 +63,10 @@ export function historyDetail(body,record,me,card,selectCard,selectedPlayer,sele
   const roster = el('section','players');
   roster.setAttribute('aria-label','対戦時の参加者');
   body.append(roster);
+  if (record.gameId===WEREWOLF) {
+    renderPlayers(roster,record.roster.map(p=>wolfPlayer(p,{...record,phase:'result'})),{me});
+    return wolfHistory(body,record);
+  }
   if (record.gameId===FOUR) {
     renderPlayers(roster,record.roster.map(p=>fourPlayer(p,record.pieces)),{me});
     return fourHistory(body,record);
