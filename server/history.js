@@ -3,7 +3,7 @@ import {resolveAvatarId} from '../web/player-profile.js';
 import {MODES} from '../web/config.js';
 import {lifeStatus, orderedCards} from './round.js';
 
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE} from '../web/games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,isMemoryBattle} from '../web/games.js';
 import {view as circleView} from './circle.js';
 
 import {battleView} from './battle.js';
@@ -41,8 +41,8 @@ export function snapshot(s, now) {
     const {settings,players,boss,previous} = battleView(r,null);
     return {summary,detail:{...summary,settings,players,boss,previous,roster}};
   }
-  if (s.game === MEMORY_BATTLE) {
-    const summary = {...header,winner:r.winner};
+  if (isMemoryBattle(s.game)) {
+    const summary = {...header,winner:r.winner,...(r.specialWin ? {specialWin:true} : {})};
     return {summary,detail:{...summary,roster,settings:r.settings,ranking:memoryRanking(r)}};
   }
   if (s.game === FOUR) {

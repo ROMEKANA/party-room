@@ -1,4 +1,4 @@
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,MEMORY_BATTLE} from './games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
 import {BATTLE_MODES} from './battle-rules.js';
 import {battleHistory,battleOutcome} from './battle.js';
 import {numberHistory} from './number-clash.js';
@@ -42,9 +42,9 @@ export function historyList(body,records,select,scrollTop) {
       list.append(row);
       continue;
     }
-    if (record.gameId===MEMORY_BATTLE) {
+    if (isMemoryBattle(record.gameId)) {
       row.append(timestamp,el('span','history-game',game.title),
-        el('strong','history-topic',record.winner+'の勝利'),el('span','history-meta',record.count+'人'));
+        el('strong','history-topic',record.winner+(record.specialWin?'の特殊勝利':'の勝利')),el('span','history-meta',record.count+'人'));
       list.append(row);
       continue;
     }
@@ -74,7 +74,7 @@ export function historyDetail(body,record,me,card,selectCard,selectedPlayer,sele
     renderPlayers(roster,record.roster.map(p=>wolfPlayer(p,{...record,phase:'result'})),{me});
     return wolfHistory(body,record);
   }
-  if (record.gameId===MEMORY_BATTLE) {
+  if (isMemoryBattle(record.gameId)) {
     const hp = Object.fromEntries(record.ranking.map(entry=>[entry.id,entry.hp]));
     renderPlayers(roster,record.roster.map(player=>memoryPlayer(player,{hp})),{me});
     return memoryHistory(body,record);

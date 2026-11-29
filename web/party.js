@@ -1,13 +1,13 @@
-import {GAMES,GAME_IDS,JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE} from './games.js';
+import {GAMES,GAME_IDS,JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,WEREWOLF,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from './games.js';
 import {button,el} from './board.js';
 
 export function gameCard(id) {
   const game = GAMES[id];
-  const artwork = el('span','game-art '+(isBattle(id)?'battle-art'+(id===JOB_BATTLE?' job-battle-art':''):id===CIRCLE?'circle-art':id===NUMBER_CLASH?'number-art':id===FOUR?'four-art':id===WEREWOLF?'wolf-art':id===MEMORY_BATTLE?'memory-art':'tier-art'));
+  const artwork = el('span','game-art '+(isBattle(id)?'battle-art'+(id===JOB_BATTLE?' job-battle-art':''):id===CIRCLE?'circle-art':id===NUMBER_CLASH?'number-art':id===FOUR?'four-art':id===WEREWOLF?'wolf-art':isMemoryBattle(id)?'memory-art'+(id===ADVANCED_MEMORY_BATTLE?' advanced-memory-art':''):'tier-art'));
   artwork.setAttribute('aria-hidden','true');
   if (id===CIRCLE) artwork.append(el('b','circle','○'),el('b','cross','×'));
   else if (id===NUMBER_CLASH) artwork.append(el('b','number-negative','−3'),el('b','number-choice','9'),el('b','number-positive','+6'));
-  else if (id===MEMORY_BATTLE) {
+  else if (isMemoryBattle(id)) {
     artwork.append(el('b','memory-art-card','50'),el('b','memory-art-card','50'),el('b','memory-art-trap','罠'));
   } else if (id===WEREWOLF) {
     const icon = el('img');

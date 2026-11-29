@@ -1,4 +1,4 @@
-import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,GAME_IDS} from './games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,GAME_IDS} from './games.js';
 import {VERSION} from './version.js';
 
 const legacyReleases = [
@@ -82,7 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「バトル神経衰弱」を追加',changes:[
+  {version:VERSION,title:'「真・バトル神経衰弱」を追加',changes:[
+    {description:'ペアをそろえると全体攻撃に加えて、透視、バリア、位置交換、追加めくりなど、数字ごとの特殊効果が発動します。',gameIds:[ADVANCED_MEMORY_BATTLE]},
+    {description:'100のペアに続けて判定カードも100なら特殊勝利。2〜10人で遊べて、初期HPは150から調整できます。',gameIds:[ADVANCED_MEMORY_BATTLE]},
+  ]},
+  {version:'8.0.0',title:'「バトル神経衰弱」を追加',changes:[
     {description:'2〜10人で遊べます。同じ数字を2枚そろえると自分以外の生存者全員に攻撃し、最後まで残った人が勝ちです。',gameIds:[MEMORY_BATTLE]},
     {description:'脱落後もトラップを仕掛けられます。カードは1回目のタップで選択し、同じカードをもう一度タップして確定します。',gameIds:[MEMORY_BATTLE]},
     {description:'4×4・5×5・6×6の盤面、初期HP、連続めくり、トラップ、出現率を設定でき、対戦履歴で順位と最終HPを確認できます。',gameIds:[MEMORY_BATTLE]},
@@ -109,8 +113,8 @@ const releases = [
   {version:'5.1.0',title:'プレイヤーアイコンと表示UIを刷新',changes:[
     {description:'10種類のイラストから、入室前にプレイヤーアイコンを選べるようにしました。',gameIds:[]},
     {description:'新規入室時の名前は最大8文字になりました。',gameIds:[]},
-    {description:'プレイヤー名とホスト・親などの属性を、画面の広さに合わせて読みやすく表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR && id!==WEREWOLF && id!==MEMORY_BATTLE)},
-    {description:'全ゲームのプレイヤー表示を統一し、行動済みのチェックはアイコンの右下に表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR && id!==WEREWOLF && id!==MEMORY_BATTLE)},
+    {description:'プレイヤー名とホスト・親などの属性を、画面の広さに合わせて読みやすく表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR && id!==WEREWOLF && id!==MEMORY_BATTLE && id!==ADVANCED_MEMORY_BATTLE)},
+    {description:'全ゲームのプレイヤー表示を統一し、行動済みのチェックはアイコンの右下に表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR && id!==WEREWOLF && id!==MEMORY_BATTLE && id!==ADVANCED_MEMORY_BATTLE)},
   ]},
   {version:'5.0.0',title:'『ナンバークラッシュ』を追加',changes:[
     {description:'2〜6人で、手札から数字カードを同時に出す心理戦を遊べます。手札は9枚・12枚・15枚から選べます。',gameIds:[NUMBER_CLASH]},

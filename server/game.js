@@ -7,12 +7,12 @@ import {mode23} from './mode23.js';
 import {act as circleAction,startCircle} from './circle.js';
 import {shuffle} from './draw.js';
 import {hasParent,startProblem} from '../web/config.js';
-import {JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,GAMES,HISTORY_MINUTES,MEMORY_BATTLE} from '../web/games.js';
+import {JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,GAMES,HISTORY_MINUTES,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from '../web/games.js';
 import {battleSettings,battleStartProblem,startBattle,submitBattleMove,selectBattleJob} from './battle.js';
 import {numberSettings,startNumberClash,submitNumberCard} from './number-clash.js';
 import {NUMBER_DEFAULTS} from '../web/number-clash-rules.js';
 import {fourSettings,startFour,submitFour} from './four.js';
-import {startMemoryBattle,submitMemoryCard,updateMemorySettings} from './memory-battle.js';
+import {memorySettingsKey,startMemoryBattle,submitMemoryCard,updateMemorySettings} from './memory-battle.js';
 import {FOUR_DEFAULTS} from '../web/four-rules.js';
 import {TURN_GRACE_CHOICES} from '../web/time-settings.js';
 import {VERSION,newerVersion} from '../web/version.js';
@@ -108,7 +108,7 @@ export function action(s, p, a, now, clientVersion) {
     selectBattleJob(r,p.id,a.job,now);
     return;
   }
-  if (s.game === MEMORY_BATTLE && a.type === 'memoryCard') {
+  if (isMemoryBattle(s.game) && a.type === 'memoryCard') {
     requireGame(r?.id === a.round,'対戦が切り替わりました。',409,'memoryClosed');
     submitMemoryCard(r,p.id,a,now,departedPlayers(s));
     return;
@@ -134,7 +134,7 @@ export function action(s, p, a, now, clientVersion) {
       (a.type !== 'backSettings' || !playing(s)), '画面を移動できるのはホストです。');
     changeScreen(s,a.type === 'lobby' && a.scope !== undefined ? null : s.game);
   } else if (a.type === 'settings') {
-    requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF || s.game === MEMORY_BATTLE) && !playing(s),
+    requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) && !playing(s),
       '設定変更は開始前か結果画面のホストのみです。');
     if (isBattle(s.game)) {
       s[battleStorage(s.game).settings] = battleSettings(battleRoster(s).settings,a.settings,gameMembers(s).slice(0,4).map(p => p.id),s.game === JOB_BATTLE);
@@ -144,8 +144,10 @@ export function action(s, p, a, now, clientVersion) {
       s.wolfSettings = updateWolfSettings(s.wolfSettings,a.settings,readyPlayers(s,now).length);
     } else if (s.game === FOUR) {
       s.fourSettings = fourSettings({...FOUR_DEFAULTS,...s.fourSettings},a.settings,gameMembers(s).map(p=>p.id));
-    } else if (s.game === MEMORY_BATTLE) {
-      s.memorySettings = updateMemorySettings(s.memorySettings,a.settings);
+    } else if (isMemoryBattle(s.game)) {
+      const advanced = s.game === ADVANCED_MEMORY_BATTLE;
+      const key = memorySettingsKey(advanced);
+      s[key] = updateMemorySettings(s[key],a.settings,advanced);
     } else {
       s.settings = settingsFor(s,a.settings);
       alignRoles(s);
@@ -181,8 +183,9 @@ export function action(s, p, a, now, clientVersion) {
       for (const player of players) player.wolfRecovery = player.token;
     } else if (s.game === FOUR) {
       s.round = startFour(ids,{...FOUR_DEFAULTS,...s.fourSettings},now,s.common);
-    } else if (s.game === MEMORY_BATTLE) {
-      s.round = startMemoryBattle(ids,s.memorySettings,now,s.common);
+    } else if (isMemoryBattle(s.game)) {
+      const advanced = s.game === ADVANCED_MEMORY_BATTLE;
+      s.round = startMemoryBattle(ids,s[memorySettingsKey(advanced)],now,s.common,Math.random,advanced);
     } else start(s,ids);
     s.round.colors = players.map(p => p.color);
     s.round.avatarIds = players.map(p => resolveAvatarId(p.avatarId,p.color));
@@ -194,7 +197,7 @@ export function action(s, p, a, now, clientVersion) {
     r.host = s.host;
     requireGame(['place','bid','pass','reveal','lose','next'].includes(a.type),'不明な操作です。',400);
     actCircle(r,p.id,a);
-  } else if (isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF || s.game === MEMORY_BATTLE) {
+  } else if (isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) {
     requireGame(false,'不明な操作です。',400);
   } else {
     requireGame(r && (r.ids.includes(p.id) || (host && a.type === 'next')), '次のラウンドをお待ちください。');

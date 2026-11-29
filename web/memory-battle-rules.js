@@ -5,6 +5,21 @@ export const MEMORY_DEFAULTS = {
   distribution:'weighted', dealMs:650, flipMs:240, revealMs:1000,
 };
 
+export const ADVANCED_MEMORY_DEFAULTS = {...MEMORY_DEFAULTS,hp:150};
+
+export const MEMORY_BONUSES = {
+  10:{name:'透視',description:'カード1枚を自分だけ確認できる。',prompt:'確認するカードを選んでください'},
+  20:{name:'除外',description:'カード1枚を公開し、新しいカードに入れ替える。',prompt:'入れ替えるカードを選んでください'},
+  30:{name:'バリア',description:'次の自分の手番終了まで、ダメージを1回無効化する。'},
+  40:{name:'回復',description:'自分のHPを40回復する（最大HPまで）。'},
+  50:{name:'位置交換',description:'カード2枚の位置をこっそり入れ替える。',prompt:'交換するカードを2枚選んでください'},
+  60:{name:'追加めくり',description:'次の挑戦でペアがそろわなければ、3枚目をめくれる。'},
+  70:{name:'トラップ設置',description:'カード1枚をトラップに変える。',prompt:'トラップに変えるカードを選んでください'},
+  80:{name:'トラップ全解除',description:'盤面のすべてのトラップを解除する。'},
+  90:{name:'シャッフル',description:'トラップを含む盤面全体をシャッフルする。'},
+  100:{name:'特殊勝利',description:'追加で1枚めくり、100なら即勝利する。',prompt:'特殊勝利を判定するカードを選んでください'},
+};
+
 export const MEMORY_CHOICES = {
   size:[4,5,6],
   hp:Array.from({length:10},(_,i)=>(i+1)*50),

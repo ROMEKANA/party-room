@@ -6,7 +6,7 @@ import worker from '../dist/server/index.js';
 import {releaseEntries} from '../web/release-data.js';
 import {VERSION} from '../web/version.js';
 import {PLAYER_AVATARS} from '../web/player-profile.js';
-import {BATTLE,JOB_BATTLE,FOUR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE,GAMES} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,FOUR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,GAMES} from '../web/games.js';
 import {TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
 import {api} from '../server/api.js';
 import {shuffle} from '../server/draw.js';
@@ -72,7 +72,12 @@ function harness() {
 test('Worker artifact serves UI, stores game in database binding and isolates public asset paths',async()=>{
   const h=harness();
   const base='https://tier.test';
-  assert.match(await (await worker.fetch(new Request(base),{DB:h.db})).text(),/いつでもパーティールーム/);
+  const html = await (await worker.fetch(new Request(base),{DB:h.db})).text();
+  assert.match(html,/いつでもパーティールーム/);
+  assert.match(html,/href="\.\/advanced-memory-art\.css"/);
+  const art = await worker.fetch(new Request(base+'/advanced-memory-art.css'));
+  assert.equal(art.status,200);
+  assert.match(await art.text(),/\.advanced-memory-art\{background:radial-gradient/);
   assert.equal((await worker.fetch(new Request(base+'/server/room.js'),{DB:h.db})).status,404);
   const r=await worker.fetch(new Request(base+'/api/join',{method:'POST',body:'{"name":"Worker"}'}),{DB:h.db});
   assert.equal(r.status,200);
@@ -1336,10 +1341,12 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),['6.1.1',avatarRelease,'5.0.0']);
   assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),['6.1.1','6.0.0']);
   assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),['7.0.0']);
-  assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[VERSION]);
-  assert.deepEqual(all.slice(0,12).map(entry=>entry.version),
-    [VERSION,'7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.equal(all[0].title,'「バトル神経衰弱」を追加');
+  assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),['8.0.0']);
+  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[VERSION]);
+  assert.deepEqual(all.slice(0,13).map(entry=>entry.version),
+    [VERSION,'8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.equal(all[0].title,'「真・バトル神経衰弱」を追加');
+  assert.equal(byVersion['8.0.0'].title,'「バトル神経衰弱」を追加');
   assert.equal(byVersion['7.0.0'].title,'「人狼ゲーム」を追加');
   assert.equal(byVersion['6.1.1'].title,'時間制限システムの共通化');
   assert.equal(byVersion['6.1.1'].changes.length,3);
@@ -2329,4 +2336,120 @@ test('battle memory accepts an in-flight second flip only within the shared dead
       assert.equal((await guest.state()).round.winner,'Host');
     }
   }
+});
+
+test('advanced battle memory isolates settings, private information and results across independent connections',async()=>{
+  const h = harness();
+  let host = await h.join('Host');
+  const guest = await h.join('Guest');
+  const choose = async choice=>{
+    assert.equal((await host.send('browse',{choice})).status,200);
+    return (await host.send('choose',{choice})).state;
+  };
+  const standard = await choose(MEMORY_BATTLE);
+  assert.equal(standard.memorySettings.hp,100);
+  await host.send('settings',{settings:{hp:250}});
+  await host.send('lobby');
+  const advanced = await choose(ADVANCED_MEMORY_BATTLE);
+  assert.deepEqual(advanced.memorySettings,{...standard.memorySettings,hp:150});
+  assert.equal((await host.send('settings',{settings:{hp:500,seconds:null}})).status,200);
+  assert.equal((await host.send('start')).status,200);
+  const watcher = await h.join('Watcher');
+  const stored = h.raw();
+  const {id} = stored.round;
+  stored.round.board.splice(0,9,10,10,'trap',50,50,20,100,100,100);
+  h.sqlite.prepare('UPDATE room SET state=?').run(JSON.stringify(stored));
+
+  const flip = async (player,index)=>{
+    const base = (await player.state()).round;
+    return player.send('memoryCard',{index,turn:base.turn,step:base.step},base);
+  };
+  const nextBonus = async value=>{
+    h.advance(1000);
+    const prepared = (await host.state()).round;
+    assert.equal(prepared.bonus.value,value);
+    assert.equal(prepared.phase,'prepare');
+    assert.equal(prepared.endsAt,null);
+    h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  };
+  const nextChallenge = async()=>{
+    h.advance(2250);
+    assert.equal((await host.state()).round.phase,'select');
+  };
+
+  h.advance(stored.round.settings.dealMs+TURN_GRACE_DEFAULTS.readyMs);
+  assert.equal((await flip(host,0)).status,200);
+  const previousFlip = (await host.state()).round;
+  assert.equal((await flip(host,1)).status,200);
+  await nextBonus(10);
+  assert.equal((await host.send('memoryCard',{index:2,turn:previousFlip.turn,step:previousFlip.step})).code,'memoryClosed');
+  assert.equal((await flip(watcher,2)).status,403);
+  assert.equal((await flip(guest,2)).code,'memoryClosed');
+
+  const peek = (await flip(host,2)).state.round;
+  assert.deepEqual(peek.peek,{index:2,card:'trap'});
+  const old = host;
+  host = await h.join('Host');
+  assert.equal((await old.get()).status,401);
+  assert.deepEqual((await host.state()).round.peek,peek.peek);
+  for (const client of [guest,watcher]) {
+    const view = (await client.state()).round;
+    assert.equal(view.peek,undefined);
+    assert.equal(view.board[2],null);
+    assert.deepEqual(view.hp,{Host:500,Guest:490});
+  }
+  await nextChallenge();
+  assert.equal((await flip(host,3)).status,200);
+  assert.equal((await flip(host,4)).status,200);
+  await nextBonus(50);
+  const swap = (await host.state()).round;
+  const request = {id:crypto.randomUUID(),type:'memoryCard',game:ADVANCED_MEMORY_BATTLE,scope:id,round:id,
+    turn:swap.turn,step:swap.step,index:2};
+  const accepted = await Promise.all([
+    h.req('action',request,host.token),
+    h.req('action',request,host.token),
+    h.req('action',{...request,id:crypto.randomUUID(),index:5},host.token),
+  ]);
+  assert.deepEqual(accepted.map(reply=>reply.status),[200,200,409]);
+  host = await h.join('Host');
+  assert.equal((await host.state()).round.bonus.first,2);
+  for (const client of [guest,watcher]) {
+    const view = (await client.state()).round;
+    assert.deepEqual(view.bonus,{value:50});
+    assert.equal(view.step,0);
+    assert.deepEqual(view.board.slice(2,6),[null,50,50,null]);
+  }
+  assert.equal((await flip(host,2)).status,400);
+  assert.equal((await flip(host,5)).status,200);
+  assert.deepEqual(h.raw().round.board.slice(2,6),[20,50,50,'trap']);
+  assert.deepEqual((await watcher.state()).round.board.slice(2,6),[null,50,50,null]);
+  await nextChallenge();
+  assert.equal((await flip(host,6)).status,200);
+  assert.equal((await flip(host,7)).status,200);
+  await nextBonus(100);
+  assert.equal((await flip(host,8)).state.round.effect.specialWin,true);
+  assert.equal((await watcher.state()).round.board[8],100);
+  h.advance(1000);
+  const states = await Promise.all([host.state(),guest.state(),watcher.state()]);
+  for (const view of states) {
+    assert.equal(view.playing,false);
+    assert.equal(view.round.specialWin,true);
+    assert.deepEqual(view.round.ranking,[{id:'Host',hp:500,rank:1},{id:'Guest',hp:340,rank:2}]);
+  }
+  const history = (await watcher.history(id)).record;
+  assert.equal(history.gameId,ADVANCED_MEMORY_BATTLE);
+  assert.equal(history.specialWin,true);
+  assert.deepEqual(history.ranking,states[0].round.ranking);
+  assert.equal(history.peek,undefined);
+  assert.equal(history.board,undefined);
+  assert.equal(h.sqlite.prepare('SELECT COUNT(*) AS count FROM round_history').get().count,1);
+  const legacy = {'X-App-Version':'8.0.0'};
+  assert.equal((await h.req('state',null,guest.token,legacy)).state.round,null);
+  assert.deepEqual((await h.req('history?game=all',null,guest.token,legacy)).record,[]);
+  assert.equal((await h.req('history/'+id,null,guest.token,legacy)).code,'updateRequired');
+  await host.send('lobby');
+  assert.equal((await choose(MEMORY_BATTLE)).memorySettings.hp,250);
+  assert.deepEqual((await host.history()).record,[]);
+  await host.send('lobby');
+  assert.equal((await choose(ADVANCED_MEMORY_BATTLE)).memorySettings.hp,500);
 });

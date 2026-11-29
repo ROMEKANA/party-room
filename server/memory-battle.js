@@ -1,14 +1,24 @@
-import {MEMORY_CARDS,MEMORY_CHOICES,MEMORY_DEFAULTS,MEMORY_TRAP} from '../web/memory-battle-rules.js';
+import {ADVANCED_MEMORY_DEFAULTS,MEMORY_CARDS,MEMORY_CHOICES,MEMORY_DEFAULTS,MEMORY_TRAP} from '../web/memory-battle-rules.js';
 import {requireGame} from './room.js';
 import {acceptsTimedMove,advanceTimedSelection,beginTimedTurn,turnGrace} from './timed-turn.js';
 
-export function updateMemorySettings(current,patch) {
+import {beginMemoryBonus,blockMemoryDamage,chooseMemoryBonus,clearMemoryPowers,memoryBonusView,memoryEffects,placeMemoryTrap,shuffleMemoryBoard,startMemoryChallenge} from './memory-battle-effects.js';
+
+export function memorySettingsKey(advanced) {
+  return advanced ? 'advancedMemorySettings' : 'memorySettings';
+}
+
+export function memorySettingsFor(current,advanced) {
+  return {...(advanced ? ADVANCED_MEMORY_DEFAULTS : MEMORY_DEFAULTS),...current};
+}
+
+export function updateMemorySettings(current,patch,advanced) {
   requireGame(patch && typeof patch === 'object' && !Array.isArray(patch),'設定が無効です。',400);
   for (const [key,value] of Object.entries(patch)) {
     requireGame(Object.hasOwn(MEMORY_CHOICES,key) && MEMORY_CHOICES[key].includes(value),
       '設定値が範囲外です。',400);
   }
-  return {...MEMORY_DEFAULTS,...current,...patch};
+  return {...memorySettingsFor(current,advanced),...patch};
 }
 
 export function drawMemoryCard(distribution,random = Math.random) {
@@ -19,14 +29,15 @@ export function drawMemoryCard(distribution,random = Math.random) {
   }
 }
 
-export function startMemoryBattle(ids,settings,now,common,random = Math.random) {
-  settings = {...MEMORY_DEFAULTS,...settings};
+export function startMemoryBattle(ids,settings,now,common,random = Math.random,advanced = false) {
+  settings = memorySettingsFor(settings,advanced);
   return {
     id:crypto.randomUUID(), ids, settings, timing:turnGrace(common), version:0,
     actorIndex:0, turn:0, phase:'deal', startsAt:now, endsAt:null,
     board:Array.from({length:settings.size**2},()=>drawMemoryCard(settings.distribution,random)),
     hp:Object.fromEntries(ids.map(id=>[id,settings.hp])), places:{}, winner:null,
     open:[], effect:{kind:'deal',at:now,until:now+settings.dealMs},
+    ...(advanced ? {special:memoryEffects()} : {}),
   };
 }
 
@@ -34,7 +45,9 @@ const actor = round => round.ids[round.actorIndex];
 const canTakeTurn = (round,id,departed) => !departed.has(id) && (round.hp[id] > 0 || round.settings.traps);
 
 function beginMemoryTurn(round,now,departed,keepActor = false,from = now) {
-  if (!keepActor || !canTakeTurn(round,actor(round),departed)) {
+  const previous = actor(round);
+  const newHand = !keepActor || !canTakeTurn(round,previous,departed);
+  if (newHand) {
     const count = round.ids.length;
     for (let step=1;step<=count;step++) {
       const index = (round.actorIndex+step)%count;
@@ -45,6 +58,7 @@ function beginMemoryTurn(round,now,departed,keepActor = false,from = now) {
   }
   round.open = [];
   round.effect = null;
+  if (round.special) startMemoryChallenge(round.special,previous,actor(round),newHand || round.special.hand === 0);
   const missedWindow = round.settings.seconds !== null &&
     now >= from + round.timing.readyMs + round.settings.seconds*1000;
   beginTimedTurn(round,missedWindow ? now : from);
@@ -52,17 +66,22 @@ function beginMemoryTurn(round,now,departed,keepActor = false,from = now) {
 }
 
 function damagePlayers(round,targets,damage) {
-  const eliminated = [];
+  const eliminated = [], blocked = [];
   for (const id of targets) {
+    if (round.special && blockMemoryDamage(round.special,id,damage)) {
+      blocked.push(id);
+      continue;
+    }
     round.hp[id] = Math.max(0,round.hp[id]-damage);
     if (round.hp[id] === 0) eliminated.push(id);
   }
   const survivors = round.ids.filter(id=>round.hp[id]>0);
   for (const id of eliminated) {
+    if (round.special) clearMemoryPowers(round.special,id);
     Object.defineProperty(round.places,id,{value:survivors.length+1,enumerable:true});
   }
   if (survivors.length === 1) round.winner = survivors[0];
-  return eliminated;
+  return {damage,eliminated,targets,...(blocked.length ? {blocked} : {})};
 }
 
 function showEffect(round,kind,now,details = {}) {
@@ -71,35 +90,96 @@ function showEffect(round,kind,now,details = {}) {
   round.version++;
 }
 
-export function submitMemoryCard(round,id,{turn,step,index},now,departed) {
+function finishMemoryResult(round) {
+  round.phase = 'result';
+  round.open = [];
+  round.effect = null;
+  if (round.special) {
+    round.special = memoryEffects();
+  }
+  round.version++;
+}
+
+function refillMemoryCards(round,indices,random) {
+  for (const index of indices) round.board[index] = drawMemoryCard(round.settings.distribution,random);
+}
+
+export function submitMemoryCard(round,id,{turn,step,index},now,departed,random = Math.random) {
   requireGame(round.ids.includes(id),'観戦中はカードを操作できません。',403,'forbidden');
-  requireGame(id === actor(round) && acceptsTimedMove(round,turn,now) && step === round.open.length,
+  const selection = round.special?.selection;
+  const expectedStep = selection ? Number(selection.first !== null) : round.open.length;
+  requireGame(id === actor(round) && !departed.has(id) && acceptsTimedMove(round,turn,now) && step === expectedStep,
     'この手番のカード受付は終了しました。',409,'memoryClosed');
-  requireGame(Number.isInteger(index) && index >= 0 && index < round.board.length && !round.open.includes(index),
-    '盤面のカードを選んでください。',400);
+  requireGame(Number.isInteger(index) && index >= 0 && index < round.board.length &&
+    !round.open.includes(index) && index !== selection?.first,'盤面のカードを選んでください。',400);
+
+  if (selection) {
+    const result = chooseMemoryBonus(round,index);
+    if (!result) {
+      round.version++;
+      return;
+    }
+    if (result.specialWin) round.winner = id;
+    showEffect(round,'bonus',now,result);
+    return;
+  }
 
   if (round.hp[id] === 0) {
     requireGame(round.settings.traps,'この手番では操作できません。',403,'forbidden');
-    round.board[index] = MEMORY_TRAP;
+    placeMemoryTrap(round.board,index);
     beginMemoryTurn(round,now,departed);
     return;
   }
 
   const value = round.board[index];
+  const matching = round.open.find(openIndex=>round.board[openIndex] === value);
   round.open.push(index);
   if (value === MEMORY_TRAP) {
-    const damage = round.settings.trapDamage;
-    const eliminated = damagePlayers(round,[id],damage);
-    showEffect(round,'trap',now,{damage,eliminated,targets:[id]});
-  } else if (round.open.length === 1) {
-    round.version++;
-  } else if (round.board[round.open[0]] === value) {
+    if (round.special) round.special.extraActive = false;
+    showEffect(round,'trap',now,damagePlayers(round,[id],round.settings.trapDamage));
+  } else if (matching !== undefined) {
     const targets = round.ids.filter(other=>other !== id && round.hp[other] > 0);
-    const eliminated = damagePlayers(round,targets,value);
-    showEffect(round,'pair',now,{damage:value,eliminated,targets});
+    const attack = damagePlayers(round,targets,value);
+    if (round.special) {
+      round.special.extraActive = false;
+      if (round.winner !== null) {
+        refillMemoryCards(round,[matching,index],random);
+        finishMemoryResult(round);
+        return;
+      }
+      round.special.pair = [matching,index];
+    }
+    showEffect(round,'pair',now,attack);
+  } else if (round.open.length === 1 || (round.special?.extraActive && round.open.length === 2)) {
+    round.version++;
   } else {
+    if (round.special) round.special.extraActive = false;
     showEffect(round,'miss',now);
   }
+}
+
+function returnMemoryCards(round,kind,from,now,departed) {
+  round.open = [];
+  round.phase = 'return';
+  round.effect = {kind,at:from,until:from+round.settings.flipMs,chain:kind === 'pair' && round.settings.chain};
+  if (now >= round.effect.until) beginMemoryTurn(round,now,departed,round.effect.chain,round.effect.until);
+  else round.version++;
+}
+
+function finishMemoryBonus(round,from,now,departed,random,effect) {
+  const {special} = round;
+  refillMemoryCards(round,effect?.replaced ?? [],random);
+  refillMemoryCards(round,special.pair,random);
+  if (effect?.value === 90) shuffleMemoryBoard(round.board,random);
+  if (effect?.specialWin) {
+    round.specialWin = true;
+    finishMemoryResult(round);
+    return;
+  }
+  special.selection = null;
+  special.peek = null;
+  special.pair = [];
+  returnMemoryCards(round,'pair',from,now,departed);
 }
 
 export function advanceMemoryBattle(round,now,departed,random = Math.random) {
@@ -110,54 +190,65 @@ export function advanceMemoryBattle(round,now,departed,random = Math.random) {
     return;
   }
   if (round.phase === 'reveal') {
-    const {kind,until} = round.effect;
+    const {kind,until,damage} = round.effect;
     if (now < until) return;
-    const indices = round.open;
-    const replaced = kind === 'pair' ? indices :
-      kind === 'trap' ? [indices.at(-1)] : [];
-    for (const index of replaced) round.board[index] = drawMemoryCard(round.settings.distribution,random);
-    round.open = [];
-    if (round.winner !== null) {
-      round.phase = 'result';
-      round.effect = null;
-    } else {
-      round.phase = 'return';
-      round.effect = {kind,at:until,until:until+round.settings.flipMs,
-        chain:kind === 'pair' && round.settings.chain};
-      if (now >= round.effect.until) {
-        beginMemoryTurn(round,now,departed,round.effect.chain,round.effect.until);
-        return;
+    if (round.special && kind === 'pair') {
+      if (departed.has(actor(round))) {
+        finishMemoryBonus(round,until,now,departed,random);
+      } else {
+        const bonus = beginMemoryBonus(round,actor(round),damage);
+        if (bonus) showEffect(round,'bonus',now,bonus);
+        else {
+          beginTimedTurn(round,now);
+          advanceTimedSelection(round,now,()=>false);
+        }
       }
+      return;
     }
-    round.version++;
+    if (kind === 'bonus') {
+      finishMemoryBonus(round,until,now,departed,random,round.effect);
+      return;
+    }
+    const replaced = kind === 'pair' ? round.open :
+      kind === 'trap' ? [round.open.at(-1)] : [];
+    refillMemoryCards(round,replaced,random);
+    if (round.winner !== null) finishMemoryResult(round);
+    else returnMemoryCards(round,kind,until,now,departed);
     return;
   }
 
   const current = actor(round);
-  if (departed.has(current) && !round.ids.some(id=>canTakeTurn(round,id,departed))) return;
-  if (!departed.has(current) && !advanceTimedSelection(round,now,()=>false)) return;
-  if (round.open.length) {
-    round.phase = 'return';
-    round.effect = {kind:'timeout',at:now,until:now+round.settings.flipMs};
-    round.open = [];
-    round.version++;
-  } else {
-    beginMemoryTurn(round,now,departed);
+  const exited = departed.has(current);
+  const selection = round.special?.selection;
+  if (exited && !selection && !round.ids.some(id=>canTakeTurn(round,id,departed))) return;
+  if (!exited && !advanceTimedSelection(round,now,()=>false)) return;
+  if (selection) {
+    if (selection.value === 100 && !exited) {
+      round.special.selection = null;
+      showEffect(round,'bonus',now,{value:100,specialWin:false});
+    } else finishMemoryBonus(round,now,now,departed,random);
+    return;
   }
+  if (round.special) round.special.extraActive = false;
+  if (round.open.length) returnMemoryCards(round,'timeout',now,now,departed);
+  else beginMemoryTurn(round,now,departed);
 }
 
 export function memoryRanking(round) {
   return round.ids.map(id=>({
-    id,hp:round.hp[id],rank:id === round.winner ? 1 : (Object.hasOwn(round.places,id) ? round.places[id] : null),
+    id,hp:round.hp[id],rank:id === round.winner ? 1 : (round.specialWin && round.hp[id] > 0 ? 2 :
+      Object.hasOwn(round.places,id) ? round.places[id] : null),
   })).sort((a,b)=>(a.rank ?? Infinity)-(b.rank ?? Infinity));
 }
 
-export function memoryView(round) {
+export function memoryView(round,viewer) {
   const {id,version,phase,turn,startsAt,endsAt,settings,open,effect,winner,hp} = round;
   const board = round.board.map((value,index)=>open.includes(index) ? value : null);
   return {id,version,phase,turn,startsAt,endsAt,settings,board,effect,winner,hp,
     actor:phase === 'result' ? null : actor(round),
-    step:open.length,
+    step:round.special?.selection ?
+      Number(viewer === actor(round) && round.special.selection.first !== null) : open.length,
+    ...(round.special ? memoryBonusView(round,viewer,actor(round)) : {}),
     ...(phase === 'result' ? {ranking:memoryRanking(round)} : {}),
   };
 }
