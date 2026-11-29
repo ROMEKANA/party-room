@@ -1342,10 +1342,12 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),['6.1.1','6.0.0']);
   assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),['7.0.0']);
   assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),['8.0.0']);
-  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[VERSION]);
-  assert.deepEqual(all.slice(0,13).map(entry=>entry.version),
-    [VERSION,'8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.equal(all[0].title,'「真・バトル神経衰弱」を追加');
+  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),['9.0.0']);
+  assert.deepEqual(all.slice(0,14).map(entry=>entry.version),
+    [VERSION,'9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.equal(all[0].title,'ゲーム一覧の見切れを修正');
+  assert.ok(all[0].changes.every(change=>change.gameIds.length===0));
+  assert.equal(byVersion['9.0.0'].title,'「真・バトル神経衰弱」を追加');
   assert.equal(byVersion['8.0.0'].title,'「バトル神経衰弱」を追加');
   assert.equal(byVersion['7.0.0'].title,'「人狼ゲーム」を追加');
   assert.equal(byVersion['6.1.1'].title,'時間制限システムの共通化');

@@ -146,6 +146,8 @@ export function dialogs(getState,send,loadHistory) {
     peekButton.hidden = !canPeek;
     overlay.classList.toggle('has-peek',canPeek);
     const historyOpen = kind === 'roundHistory';
+    const choosingGame = kind === 'gameList';
+    const gameListOpen = choosingGame || kind === 'ruleList';
     const key = readingPanels.includes(kind) ? JSON.stringify([kind,active.game,active.data])
       : JSON.stringify([kind,active?.data,r?.id,
       stablePanels.includes(kind) ? null : r?.version,r?.input?.id,
@@ -156,6 +158,7 @@ export function dialogs(getState,send,loadHistory) {
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
       kind==='commonSettings'?[s?.common,s?.host,s?.playing]:null]);
     if (!force && key===lastKey) return;
+    const gameListScroll = !force && choosingGame ? dialog.querySelector('.dialog-body')?.scrollTop ?? 0 : 0;
     const oldInput = dialog.querySelector('input[type=text]');
     const preserve = oldInput && oldInput.dataset.key === String(active?.data?.card?.id ?? r?.input?.id ?? r?.id);
     const draft = preserve ? oldInput.value : '';
@@ -168,6 +171,7 @@ export function dialogs(getState,send,loadHistory) {
     dialog.classList.toggle('history-detail',historyOpen && Boolean(active.selected));
     dialog.classList.toggle('release-dialog',releasesOpen);
     dialog.classList.toggle('rules-dialog',kind==='rules');
+    dialog.classList.toggle('game-list-dialog',gameListOpen);
     dialog.replaceChildren();
     if (!active) return;
     problem = '';
@@ -218,8 +222,8 @@ export function dialogs(getState,send,loadHistory) {
     if (releasesOpen) {
       releaseHistory(body,active.game);
       head.querySelector('button').focus({preventScroll:true});
-    } else if (kind==='gameList' || kind==='ruleList') {
-      const choosingGame = kind==='gameList';
+    } else if (gameListOpen) {
+      body.tabIndex = 0;
       const grid = el('div','game-list');
       for (const id of GAME_IDS) {
         const control = button('',()=>choosingGame ? done('browse',{choice:id}) :
@@ -232,6 +236,7 @@ export function dialogs(getState,send,loadHistory) {
         grid.append(control);
       }
       body.append(grid);
+      if (gameListScroll) body.scrollTop = gameListScroll;
     } else if (kind==='commonSettings') {
       const label = el('label','setting-row','対戦履歴の保存期間');
       const select = el('select');

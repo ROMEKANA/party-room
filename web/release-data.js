@@ -82,7 +82,10 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「真・バトル神経衰弱」を追加',changes:[
+  {version:VERSION,title:'ゲーム一覧の見切れを修正',changes:[
+    {description:'ゲーム一覧とロビーの「ゲームルール」の一覧で、枠内を縦にスクロールして最後のゲームまで見られるようにしました。',gameIds:[]},
+  ]},
+  {version:'9.0.0',title:'「真・バトル神経衰弱」を追加',changes:[
     {description:'ペアをそろえると全体攻撃に加えて、透視、バリア、位置交換、追加めくりなど、数字ごとの特殊効果が発動します。',gameIds:[ADVANCED_MEMORY_BATTLE]},
     {description:'100のペアに続けて判定カードも100なら特殊勝利。2〜10人で遊べて、初期HPは150から調整できます。',gameIds:[ADVANCED_MEMORY_BATTLE]},
   ]},
