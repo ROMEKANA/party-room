@@ -477,3 +477,62 @@ nav button{padding-inline:6px}
 .wolf-guide dt{font-weight:700}
 .wolf-guide dd{margin:0 0 9px}
 .wolf-history{display:grid;gap:10px}
+
+.memory-art{gap:9px;background:radial-gradient(ellipse at 44% 60%,#44705a,#254437 78%)}
+.memory-art b{display:grid;place-items:center;width:23%;max-width:87px;aspect-ratio:1;border-radius:14%;font-size:clamp(16px,5.5vw,34px);box-shadow:0 5px 8px #122c2255}
+.memory-art-card{background:#fff;color:#65A30D;border:2px solid currentColor;transform:rotate(-9deg)}
+.memory-art-card:nth-child(2){transform:rotate(5deg) translateY(-8%)}
+.memory-art-trap{background:#693491;border:2px solid #bc8be0;color:#fff;transform:rotate(12deg)}
+.memory-play{display:flex;flex-direction:column;flex:1;min-height:0;gap:clamp(4px,1.1dvh,10px)}
+.memory-stage{container-type:size;display:grid;place-items:center;flex:1;min-height:0}
+.memory-board{
+  width:min(100cqw,100cqh,510px);aspect-ratio:1;container-type:inline-size;
+  display:grid;gap:clamp(3px,1vw,7px);grid-template-columns:repeat(var(--memory-size),minmax(0,1fr));
+}
+.memory-card{
+  min-width:0;min-height:0;aspect-ratio:1;padding:0;position:relative;touch-action:manipulation;
+  display:grid;place-items:center;border:2px solid;border-radius:13%;font-weight:850;line-height:1;
+  font-size:clamp(13px,calc(45cqw / var(--memory-size)),42px);font-variant-numeric:tabular-nums;
+  background:#fff;color:var(--memory-color);box-shadow:0 2px 3px #192f2726;
+}
+.memory-card:disabled{opacity:1}
+.memory-card[data-face="back"]{color:#4d7565;background:linear-gradient(140deg,#365a4b,#29483b)}
+.memory-card[data-face="back"]::before{
+  content:"";width:37%;aspect-ratio:1;border:1px solid #d4ebdc7a;border-radius:18%;
+  background:#adcdb322;rotate:45deg;
+}
+.memory-card[data-face="number"],.memory-card[data-face="gold"],.memory-card[data-face="trap"]{
+  animation:memory-reveal var(--memory-flip) ease-out both;
+}
+.memory-card[data-face="gold"]{
+  color:#171717;border-color:#D4AF37;background:#E5C454;
+  box-shadow:inset 0 0 0 2px #f8e795,0 2px 5px #94742970;
+}
+.memory-card[data-face="gold"]::after{content:"";position:absolute;inset:8%;border:1px solid #98751966;border-radius:12%;pointer-events:none}
+.memory-card[data-face="trap"]{color:#fff;border-color:#b57bdb;background:#693491}
+.memory-card[aria-pressed="true"]{
+  outline:3px solid #1261cf;outline-offset:-2px;box-shadow:inset 0 0 0 3px #cceaff,0 0 0 1px #fff;
+  z-index:1;
+}
+.memory-card.memory-matched{box-shadow:inset 0 0 0 2px #fff,0 0 0 2px currentColor,0 0 10px currentColor;z-index:1}
+.memory-card[data-face="gold"].memory-matched{box-shadow:inset 0 0 0 2px #fffdb5,0 0 0 2px #D4AF37,0 0 15px #d4af37;z-index:1}
+.memory-deal .memory-card{animation:memory-arrive calc(var(--memory-deal) * .5) ease-out var(--memory-deal-delay) both}
+.memory-card.memory-return{animation:memory-reveal var(--memory-flip) ease-out both}
+.memory-card.memory-refill{animation:memory-arrive var(--memory-flip) ease-out both}
+@keyframes memory-arrive{from{opacity:0;transform:translateY(20%) scale(.82)}to{opacity:1;transform:none}}
+@keyframes memory-reveal{from{transform:perspective(260px) rotateY(85deg)}to{transform:none}}
+.memory-guide,.memory-damage{text-align:center;margin:0;line-height:1.25;overflow-wrap:anywhere}
+.memory-guide{font-weight:750;font-size:clamp(.88rem,3.8vw,1.15rem);color:#264d3d}
+.memory-guide[data-effect="trap"]{color:#693491}
+.memory-guide[data-effect="gold"]{color:#795500;text-shadow:0 0 10px #E5C454}
+.memory-damage{min-height:2.5em;font-size:clamp(.75rem,3.4vw,1rem);font-weight:700;color:#8d3134}
+.memory-results{justify-content:center;overflow:auto}
+.memory-winner{text-align:center;font-size:clamp(1.25rem,5.2vw,1.8rem);margin:0;overflow-wrap:anywhere}
+.memory-ranks{display:grid;gap:4px;list-style:none;margin:0;padding:0;overflow:auto}
+.memory-rank{display:grid;grid-template-columns:3rem minmax(0,1fr) 4rem;gap:4px;padding:4px 8px;border:1px solid #dce5dc;border-radius:7px;font-size:.88rem;overflow-wrap:anywhere}
+.memory-rank span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.memory-rank:first-child{background:#f9ecc4;border-color:#e9cd7b}
+.memory-odds{width:100%;border-collapse:collapse;font-size:.86rem;text-align:center}
+.memory-odds :is(th,td){border-bottom:1px solid #dee4da;padding:3px}
+.memory-odds-heading{font-size:1rem;margin:8px 0 3px}
+.memory-odds-note{font-size:.85rem;margin:0 0 6px}

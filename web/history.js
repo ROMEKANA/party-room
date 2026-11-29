@@ -1,8 +1,9 @@
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF} from './games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,MEMORY_BATTLE} from './games.js';
 import {BATTLE_MODES} from './battle-rules.js';
 import {battleHistory,battleOutcome} from './battle.js';
 import {numberHistory} from './number-clash.js';
 import {fourHistory,fourPlayer,fourResultLabel} from './four.js';
+import {memoryHistory,memoryPlayer} from './memory-battle.js';
 import {circleTable} from './circle.js';
 import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {MODES} from './config.js';
@@ -41,6 +42,12 @@ export function historyList(body,records,select,scrollTop) {
       list.append(row);
       continue;
     }
+    if (record.gameId===MEMORY_BATTLE) {
+      row.append(timestamp,el('span','history-game',game.title),
+        el('strong','history-topic',record.winner+'の勝利'),el('span','history-meta',record.count+'人'));
+      list.append(row);
+      continue;
+    }
     if (record.gameId===FOUR) {
       row.append(timestamp,el('span','history-game',game.title),
         el('strong','history-topic',fourResultLabel(record.winner)),el('span','history-meta',record.count+'人'));
@@ -66,6 +73,11 @@ export function historyDetail(body,record,me,card,selectCard,selectedPlayer,sele
   if (record.gameId===WEREWOLF) {
     renderPlayers(roster,record.roster.map(p=>wolfPlayer(p,{...record,phase:'result'})),{me});
     return wolfHistory(body,record);
+  }
+  if (record.gameId===MEMORY_BATTLE) {
+    const hp = Object.fromEntries(record.ranking.map(entry=>[entry.id,entry.hp]));
+    renderPlayers(roster,record.roster.map(player=>memoryPlayer(player,{hp})),{me});
+    return memoryHistory(body,record);
   }
   if (record.gameId===FOUR) {
     renderPlayers(roster,record.roster.map(p=>fourPlayer(p,record.pieces)),{me});

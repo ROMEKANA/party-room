@@ -3,12 +3,14 @@ import {currentInput, lifeStatus, orderedCards} from './round.js';
 import {consensusProgress,consensusView} from './consensus.js';
 import {currentCardId} from './placement.js';
 import {judgeId} from './mode23.js';
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF} from '../web/games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE} from '../web/games.js';
 import {currentStartProblem} from './game.js';
 import {view as circleView} from './circle.js';
 import {battleView} from './battle.js';
 import {numberView} from './number-clash.js';
 import {fourView} from './four.js';
+import {memoryView} from './memory-battle.js';
+import {MEMORY_DEFAULTS} from '../web/memory-battle-rules.js';
 import {FOUR_DEFAULTS} from '../web/four-rules.js';
 import {NUMBER_DEFAULTS} from '../web/number-clash-rules.js';
 import {resolveAvatarId} from '../web/player-profile.js';
@@ -67,6 +69,14 @@ export function visible(s, id, now) {
       state.roundPlayers = roundPlayers(s,now).map(p=>({
         ...p, mark:state.round.done.includes(p.id)?'done':null,
       }));
+    }
+    return state;
+  }
+  if (s.game === MEMORY_BATTLE) {
+    state.memorySettings = {...MEMORY_DEFAULTS,...s.memorySettings};
+    if (s.round) {
+      state.round = memoryView(s.round);
+      state.roundPlayers = roundPlayers(s,now);
     }
     return state;
   }

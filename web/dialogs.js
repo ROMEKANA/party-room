@@ -4,11 +4,12 @@ import {playerDisplay} from './player-display.js';
 import {$,button,cardDescription,el,fit} from './board.js';
 import {consensusDetail} from './consensus.js';
 import {historyDetail,historyList} from './history.js';
-import {JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,WEREWOLF,GAMES,GAME_IDS,HISTORY_MINUTES} from './games.js';
+import {JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,WEREWOLF,GAMES,GAME_IDS,HISTORY_MINUTES,MEMORY_BATTLE} from './games.js';
 import {CIRCLE_RULES,circleSettings} from './circle.js';
 import {BATTLE_RULES,JOB_BATTLE_RULES,battleSettings,jobDetails} from './battle.js';
 import {NUMBER_RULES,numberSettings} from './number-clash.js';
 import {FOUR_RULES,fourSettings} from './four.js';
+import {memoryRules,memorySettings} from './memory-battle.js';
 import {WOLF_GUIDE} from './werewolf-guide.js';
 import {wolfDetails,wolfSettingsPanel,wolfTabs} from './werewolf.js';
 import {gameCard} from './party.js';
@@ -150,7 +151,7 @@ export function dialogs(getState,send,loadHistory) {
       stablePanels.includes(kind) ? null : r?.version,r?.input?.id,
       ['input','ownCards'].includes(kind) && r?.mode===4 ? r.ownCards : null,
       kind==='settings'?[s?.settings,s?.host,r?.phase,tab===1?s?.players.map(p=>[p.id,p.left]):null,
-        s?.battle,s?.numberSettings,s?.fourSettings,s?.wolfSettings,isBattle(s?.game) || s?.game===FOUR ? s.players : null]:null,
+        s?.battle,s?.numberSettings,s?.fourSettings,s?.wolfSettings,s?.memorySettings,isBattle(s?.game) || s?.game===FOUR ? s.players : null]:null,
       ['menu','playerManagement'].includes(kind)?[s?.host,s?.players.map(p=>[p.id,p.online,p.spectator,p.avatarId]),r?.phase]:null,
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
       kind==='commonSettings'?[s?.common,s?.host,s?.playing]:null]);
@@ -421,12 +422,13 @@ export function dialogs(getState,send,loadHistory) {
       body.append(wolfTabs(['基本','詳細'],tab,index=>{tab=index;render(true);}));
       if (tab===1) wolfDetails(body,s,act,open);
       else wolfSettingsPanel(body,s,act,0);
-    } else if (kind==='settings' && (isBattle(s.game) || s.game===NUMBER_CLASH || s.game===FOUR)) {
+    } else if (kind==='settings' && (isBattle(s.game) || s.game===NUMBER_CLASH || s.game===FOUR || s.game===MEMORY_BATTLE)) {
       const tabs = el('div','action-row');
       ['基本','詳細'].forEach((label,i)=>tabs.append(button(label,()=>{tab=i;render(true);},i===tab?'selected control':'control')));
       body.append(tabs);
       if (s.game===NUMBER_CLASH) numberSettings(body,s,act,tab);
       else if (s.game===FOUR) fourSettings(body,s,act,tab);
+      else if (s.game===MEMORY_BATTLE) memorySettings(body,s,act,tab);
       else battleSettings(body,s,act,tab);
       if (s.host===s.me) body.append(button('決定',close,'primary settings-done'));
     } else if (kind==='settings' && s.game===CIRCLE) {
@@ -434,6 +436,8 @@ export function dialogs(getState,send,loadHistory) {
     } else if (kind==='settings') {
       tierSettings(body,s,tab,i=>{tab=i;render(true);},patch=>act('settings',{settings:patch}),()=>open('resetHistory'));
       if (s.host===s.me) body.append(button('決定',close,'primary settings-done'));
+    } else if (kind==='rules' && active.game===MEMORY_BATTLE) {
+      memoryRules(body);
     } else if (kind==='rules' && active.game===WEREWOLF) {
       body.append(wolfTabs(WOLF_GUIDE.map(([label])=>label),tab,index=>{tab=index;render(true);}));
       const rules = el('dl','wolf-guide');

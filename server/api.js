@@ -1,23 +1,24 @@
 import {action,checkScope} from './game.js';
 import {readHistory} from './history.js';
-import {GameError, HEARTBEAT_MS, connected, isExpired, join, members, playing, reconcile, requireGame} from './room.js';
+import {GameError, HEARTBEAT_MS, connected, departedPlayers, isExpired, join, playing, reconcile, requireGame} from './room.js';
 import {update} from './store.js';
-import {BATTLE,JOB_BATTLE,GAME_IDS,FOUR,NUMBER_CLASH,TIER,WEREWOLF,isBattle} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,GAME_IDS,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,isBattle} from '../web/games.js';
 import {VERSION,newerVersion} from '../web/version.js';
 import {visible} from './visibility.js';
 import {advanceBattle} from './battle.js';
 import {advanceNumberClash} from './number-clash.js';
 import {advanceFour} from './four.js';
+import {advanceMemoryBattle} from './memory-battle.js';
 
 import {advanceWerewolf,WOLF_OPERATIONS} from './werewolf.js';
 
 function progressTurn(s,now) {
-  if (!s.round || !(isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF)) return;
-  const present = new Set(members(s).map(p => p.id));
-  const departed = new Set(s.round.ids.filter(id => !present.has(id)));
+  if (!s.round || !(isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF || s.game === MEMORY_BATTLE)) return;
+  const departed = departedPlayers(s);
   if (s.game === WEREWOLF) advanceWerewolf(s.round,now,departed);
   else if (s.game === NUMBER_CLASH) advanceNumberClash(s.round,now,departed);
   else if (s.game === FOUR) advanceFour(s.round,now,departed);
+  else if (s.game === MEMORY_BATTLE) advanceMemoryBattle(s.round,now,departed);
   else advanceBattle(s.round,now,departed);
 }
 
@@ -25,7 +26,8 @@ const json = (value,status = 200) => Response.json(value,{status,headers:{'Cache
 export async function api(request, db, now = Date.now()) {
   const {pathname:path,searchParams} = new URL(request.url);
   const clientVersion = request.headers.get('X-App-Version');
-  const unsupported = game => (game === WEREWOLF && (!clientVersion || newerVersion('7.0.0',clientVersion))) ||
+  const unsupported = game => (game === MEMORY_BATTLE && (!clientVersion || newerVersion('8.0.0',clientVersion))) ||
+    (game === WEREWOLF && (!clientVersion || newerVersion('7.0.0',clientVersion))) ||
     (game === JOB_BATTLE && (!clientVersion || newerVersion('5.0.0',clientVersion))) ||
     (game === BATTLE && clientVersion && newerVersion('3.0.0',clientVersion)) ||
     (game === NUMBER_CLASH && (!clientVersion || newerVersion('5.0.0',clientVersion))) ||
@@ -61,7 +63,7 @@ export async function api(request, db, now = Date.now()) {
       id = p.id;
       const wasPlaying = playing(s);
       progressTurn(s,now);
-      if (isAction && s.game===WEREWOLF && wasPlaying && !playing(s)) {
+      if (isAction && (s.game===WEREWOLF || s.game===MEMORY_BATTLE) && wasPlaying && !playing(s)) {
         return {error:new GameError('対戦が終了しました。結果画面を確認してください。',409,'stale')};
       }
       if (isAction) {
@@ -87,7 +89,7 @@ export async function api(request, db, now = Date.now()) {
             try {
               action(s,p,a,now,clientVersion);
             } catch (error) {
-              if (!['battleMove','numberCard','fourColumn',...WOLF_OPERATIONS].includes(a.type) || !(error instanceof GameError)) throw error;
+              if (!['battleMove','numberCard','fourColumn','memoryCard',...WOLF_OPERATIONS].includes(a.type) || !(error instanceof GameError)) throw error;
               // A late or invalid action can still move a deadline forward for everyone.
               return {error};
             }
@@ -142,10 +144,11 @@ function reply({state,revision},id,now,unsupported,extra={}) {
   if (unsupported(view.game)) {
     Object.assign(view,{game:null,round:null,playing:false});
     delete view.battle;
-    if (view.numberSettings || view.fourSettings || view.wolfSettings) delete view.roundPlayers;
+    if (view.numberSettings || view.fourSettings || view.wolfSettings || view.memorySettings) delete view.roundPlayers;
     delete view.numberSettings;
     delete view.fourSettings;
     delete view.wolfSettings;
+    delete view.memorySettings;
   }
   if (unsupported(view.selectedGame)) view.selectedGame = TIER;
   return json({revision,at:now,version:VERSION,online:onlineMask(state,now),state:view,...extra});

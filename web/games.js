@@ -6,6 +6,7 @@ export const CIRCLE = 'circle-cross';
 export const BATTLE = 'unknown-battle';
 export const JOB_BATTLE = 'job-battle';
 export const NUMBER_CLASH = 'number-clash';
+export const MEMORY_BATTLE = 'memory-battle';
 export const FOUR = 'simultaneous-four';
 export const isBattle = game => game === BATTLE || game === JOB_BATTLE;
 export const GAMES = {
@@ -16,6 +17,7 @@ export const GAMES = {
   [NUMBER_CLASH]: {title:'ナンバークラッシュ', min:2, max:6},
   [WEREWOLF]: {title:'人狼ゲーム', min:WOLF_MIN, max:WOLF_MAX},
   [FOUR]: {title:'せーので四目', min:2, max:4},
+  [MEMORY_BATTLE]: {title:'バトル神経衰弱', min:2, max:10},
 };
 export const GAME_IDS = Object.keys(GAMES);
 export const HISTORY_MINUTES = [30,60,120,180,300,1440];

@@ -5,7 +5,7 @@ import {PLAYER_NAME_ERROR,normalizePlayerName,resolveAvatarId,validPlayerName} f
 import {avatarPicker,renderPlayers} from './player-display.js';
 import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {placementProblem,remainingCards} from './placement.js';
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF} from './games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,MEMORY_BATTLE} from './games.js';
 import {VERSION} from './version.js';
 import {lobby} from './party.js';
 import {circlePlay,circleSettings} from './circle.js';
@@ -14,12 +14,14 @@ import {numberClashUI,numberSettings} from './number-clash.js';
 import {fourPlayer,fourResult,fourSettings,fourUI} from './four.js';
 import {dialogs,tierSettings} from './dialogs.js';
 import {werewolfUI,wolfPlayer} from './werewolf.js';
+import {memoryBattleUI,memoryPlayer,memoryResult,memorySettings} from './memory-battle.js';
 
 let state = null, lastScreen = '', joining = false;
 let resultRound, resultPlayer;
 const battle = battleUI();
 const numberClash = numberClashUI();
 const four = fourUI();
+const memory = memoryBattleUI();
 const werewolf = werewolfUI();
 let wolfRoster;
 let ownBoardRound, ownCardsHidden = false;
@@ -135,6 +137,7 @@ function renderRoomPlayers(s,select) {
     const score = !spectator && scores && Object.hasOwn(scores,id) ? scores[id] : undefined;
     const entry = {...player,roles,mark,score};
     if (game===WEREWOLF && round) return wolfPlayer(entry,round);
+    if (game===MEMORY_BATTLE && round) return memoryPlayer(entry,round);
     return game === FOUR && round ? fourPlayer(entry,round.pieces,s.playing ? round.order : []) : entry;
   });
   renderPlayers($('players'),players,{me,select,selected:resultPlayer,selectionLabel:id=>id+'のTier表'});
@@ -159,6 +162,8 @@ function render() {
   const numberGame = state?.game === NUMBER_CLASH;
   if (!numberGame || !r) numberClash.reset();
   const fourGame = state?.game === FOUR;
+  const memoryGame = state?.game === MEMORY_BATTLE;
+  if (!memoryGame || !state?.playing) memory.reset();
   const wolfGame = state?.game === WEREWOLF;
   document.documentElement.classList.toggle('wolf-game',wolfGame);
   document.documentElement.classList.toggle('wolf-night',wolfGame && r?.phase==='night');
@@ -196,6 +201,14 @@ function render() {
       renderRoomPlayers(s);
       const root = $('party');
       const send = (...args)=>sync.send(...args);
+      if (memoryGame && s.playing) {
+        root.className = 'party-screen memory-screen';
+        if (root.dataset.memoryMatch !== r.id) root.replaceChildren();
+        root.dataset.memoryMatch = r.id;
+        memory.render(root,s,send,sync.serverNow);
+        panel.render();
+        return;
+      }
       if (fourGame && s.playing) {
         root.className = 'party-screen four-screen';
         if (root.dataset.fourMatch !== r.id) root.replaceChildren();
@@ -214,8 +227,9 @@ function render() {
       }
       delete root.dataset.numberMatch;
       delete root.dataset.fourMatch;
+      delete root.dataset.memoryMatch;
       root.replaceChildren();
-      const roundClass = battleGame?'battle-screen':numberGame?'number-results':fourGame?'four-results':'circle-screen';
+      const roundClass = battleGame?'battle-screen':numberGame?'number-results':fourGame?'four-results':memoryGame?'memory-results':'circle-screen';
       root.className = 'party-screen '+(!s.game?'lobby-screen':r?roundClass:'setup-screen');
       if (!s.game) lobby(root,s,send,(...args)=>panel.open(...args));
       else {
@@ -233,6 +247,9 @@ function render() {
         } else if (fourGame) {
           if (r) fourResult(root,r);
           else fourSettings(root,s,send);
+        } else if (memoryGame) {
+          if (r) memoryResult(root,r);
+          else memorySettings(root,s,send);
         } else if (r) circlePlay(root,r,send,host);
         else if (s.game===CIRCLE) circleSettings(root,s);
         else {

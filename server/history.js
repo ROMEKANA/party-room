@@ -3,10 +3,11 @@ import {resolveAvatarId} from '../web/player-profile.js';
 import {MODES} from '../web/config.js';
 import {lifeStatus, orderedCards} from './round.js';
 
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF} from '../web/games.js';
+import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE} from '../web/games.js';
 import {view as circleView} from './circle.js';
 
 import {battleView} from './battle.js';
+import {memoryRanking} from './memory-battle.js';
 import {numberRankings} from './number-clash.js';
 import {numberSettingsSummary} from '../web/number-clash-rules.js';
 
@@ -39,6 +40,10 @@ export function snapshot(s, now) {
     const summary = {...header,mode:r.settings.mode,turn:r.turn,outcome:r.outcome};
     const {settings,players,boss,previous} = battleView(r,null);
     return {summary,detail:{...summary,settings,players,boss,previous,roster}};
+  }
+  if (s.game === MEMORY_BATTLE) {
+    const summary = {...header,winner:r.winner};
+    return {summary,detail:{...summary,roster,settings:r.settings,ranking:memoryRanking(r)}};
   }
   if (s.game === FOUR) {
     const summary = {...header,winner:r.outcome.winner};

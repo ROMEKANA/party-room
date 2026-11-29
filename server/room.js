@@ -65,6 +65,10 @@ function validNominees(ids, {setter, parent, nonParentSetter}) {
 }
 export const members = s => s.players.filter(p => !p.left);
 const memberIds = s => members(s).map(p => p.id);
+export function departedPlayers(s) {
+  const present = new Set(memberIds(s));
+  return new Set(s.round.ids.filter(id=>!present.has(id)));
+}
 export const playing = s => Boolean(s.round && s.round.phase !== (s.game === CIRCLE ? 'finished' : 'result'));
 
 export function gameMembers(s) {

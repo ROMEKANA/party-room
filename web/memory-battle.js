@@ -1,0 +1,218 @@
+import {button,el} from './board.js';
+import {MEMORY_CARDS,MEMORY_CHOICES,MEMORY_TRAP} from './memory-battle-rules.js';
+import {setting} from './settings.js';
+import {timedTurnUI} from './timed-turn.js';
+
+export const MEMORY_RULES = [
+  ['勝利条件','2〜10人で遊びます。全員が同じHPから始まり、最後まで生き残った1人が勝ちです。'],
+  ['カードをめくる','手番では裏向きのカードを1枚ずつ、最大2枚めくれます。1回のタップで枠が光り、同じカードをもう一度タップすると確定します。別のカードをタップすると選び直せます。めくった内容は全員に公開されます。'],
+  ['ペアと補充','同じ数字2枚でペアが成立し、自分以外の生存者全員が数字と同じダメージを受けます。ペアや発動したトラップの跡には、同じ位置に新しい裏向きカードを補充します。不一致なら2枚を裏に戻して交代します。'],
+  ['連続めくり','ONではペア成立のたびに制限時間がリセットされ、同じ人が続けます。不一致、トラップ、時間切れで交代します。OFFではペア成立後も交代します。'],
+  ['脱落とトラップ','HPが0で脱落します。トラップがONなら、脱落後の手番に任意のカード1枚をトラップに上書きできます。以前めくった位置やトラップの位置も選べます。選択・確定の方法はめくるときと同じで、設置位置は非公開です。'],
+  ['トラップをめくったら','めくった本人がトラップダメージを受け、0ダメージでも交代します。2枚目で引いた場合、1枚目は同じ内容のまま裏に戻ります。'],
+  ['制限時間','1枚目と2枚目は同じ制限時間を使います。トラップの設置にも同じ時間が適用されます。時間切れでは自動選択せず、公開中の1枚があれば裏に戻します。'],
+  ['設定','盤面は小（4×4）・中（5×5）・大（6×6）。初期HPは50〜500、トラップダメージは0〜100。基本設定で制限時間・連続めくり・トラップ、詳細設定で出現率と演出時間を変更できます。'],
+];
+
+const BASIC = {size:'盤面サイズ',hp:'初期HP',seconds:'制限時間',chain:'連続めくり',traps:'トラップ',trapDamage:'トラップダメージ'};
+const DETAIL = {distribution:'カードの出現率',dealMs:'最初の配布',flipMs:'めくる・裏に戻す',revealMs:'2枚目・トラップの結果表示'};
+const SIZE_LABELS = {4:'小',5:'中',6:'大'};
+const CARD_COLORS = Object.fromEntries(MEMORY_CARDS.map(({value,color})=>[value,color]));
+
+function format(key,value) {
+  if (key === 'size') return SIZE_LABELS[value]+'（'+value+'×'+value+'）';
+  if (key === 'seconds') return value === null ? '制限なし' : value+'秒';
+  if (key === 'chain' || key === 'traps') return value ? 'ON' : 'OFF';
+  if (key === 'distribution') return value === 'weighted' ? '低ダメージ多め' : '均等';
+  if (key === 'hp' || key === 'trapDamage') return String(value);
+  return value+'ms';
+}
+
+export function memorySettings(root,s,send,tab = null) {
+  const settings = s.playing ? s.round.settings : s.memorySettings;
+  const form = tab === null ? el('section','setup-fields memory-settings') : root;
+  if (tab === null) form.append(el('h2','setup-heading','基本設定'));
+  for (const [key,title] of Object.entries(tab === 1 ? DETAIL : BASIC)) {
+    if (key === 'trapDamage' && !settings.traps) continue;
+    form.append(setting(title,key,MEMORY_CHOICES[key].map(value=>[value,format(key,value)]),settings[key],
+      s.host === s.me && !s.playing,send));
+  }
+  if (tab === null) {
+    root.append(form);
+    if (s.startProblem) root.append(el('p','deck-message',s.startProblem));
+  }
+}
+
+export function memoryRules(root) {
+  const rules = el('dl','circle-settings');
+  for (const [title,description] of MEMORY_RULES) rules.append(el('dt','',title),el('dd','',description));
+  const table = el('table','memory-odds');
+  const header = table.createTHead().insertRow();
+  for (const label of ['数字','低ダメージ多め','均等']) {
+    const th = el('th','',label);
+    th.scope = 'col';
+    header.append(th);
+  }
+  const body = table.createTBody();
+  for (const {value,weight} of MEMORY_CARDS) {
+    const row = body.insertRow();
+    for (const cell of [value,weight+'%','10%']) row.append(el('td','',cell));
+  }
+  root.append(rules,el('h3','memory-odds-heading','カードの出現確率'),
+    el('p','memory-odds-note','初期配置も補充も1枚ごとに抽選します。ペアがない盤面もそのまま続けます。'),table);
+}
+
+export function memoryPlayer(player,round) {
+  const hp = Object.hasOwn(round.hp,player.id) ? round.hp[player.id] : null;
+  const dead = hp === 0;
+  return {...player,dead,score:hp === null ? null : 'HP '+hp,scoreLabel:hp === null ? undefined : 'HP '+hp,
+    mark:round.actor === player.id ? 'turn' : null,
+    roles:[...(player.roles ?? []),...(dead ? ['脱落'] : [])],
+  };
+}
+
+export function memoryResult(root,{winner,ranking}) {
+  const list = el('ol','memory-ranks');
+  for (const {id,hp,rank} of ranking) {
+    const row = el('li','memory-rank');
+    row.append(el('strong','',rank+'位'),el('span','',id),el('span','','HP '+hp));
+    list.append(row);
+  }
+  root.append(el('h2','memory-winner',winner+'の勝ち！'),list);
+}
+
+export function memoryHistory(root,record) {
+  const settings = el('dl','circle-settings');
+  for (const [key,title] of Object.entries({...BASIC,...DETAIL})) {
+    if (key === 'trapDamage' && !record.settings.traps) continue;
+    settings.append(el('dt','',title),el('dd','',format(key,record.settings[key])));
+  }
+  memoryResult(root,record);
+  root.append(settings);
+}
+
+export function memoryBattleUI() {
+  let area,match,controller,update;
+  function reset() {
+    controller?.abort();
+    area = match = controller = update = null;
+  }
+  function render(root,s,send,serverNow) {
+    if (match !== s.round.id || area?.parentElement !== root) {
+      reset();
+      match = s.round.id;
+      controller = new AbortController();
+      area = el('section','memory-play');
+      root.append(area);
+      update = mount(area,s.round.settings,send,serverNow,controller.signal);
+    }
+    update(s.round,s.me,!s.roundPlayers.some(player=>player.id === s.me));
+  }
+  return {render,reset};
+}
+
+function mount(root,settings,send,serverNow,signal) {
+  const timer = timedTurnUI(root,{serverNow,signal,reserveTrack:true,onOpenChange:paintSelection});
+  const stage = el('div','memory-stage');
+  const board = el('div','memory-board');
+  board.setAttribute('role','group');
+  board.setAttribute('aria-label',settings.size+'×'+settings.size+'の盤面');
+  board.style.setProperty('--memory-size',settings.size);
+  board.style.setProperty('--memory-flip',settings.flipMs+'ms');
+  board.style.setProperty('--memory-deal',settings.dealMs+'ms');
+  const cards = Array.from({length:settings.size**2},(_,index)=>{
+    const card = button('',()=>choose(index),'memory-card');
+    card.style.setProperty('--memory-deal-delay',Math.round(index/(settings.size**2)*settings.dealMs*.5)+'ms');
+    board.append(card);
+    return card;
+  });
+  const guide = el('p','memory-guide');
+  guide.setAttribute('role','status');
+  const damage = el('p','memory-damage');
+  stage.append(board);
+  root.append(stage,guide,damage);
+
+  let round,me,selected = null,pending = null;
+  const canChoose = open=>open && round.actor === me && pending === null;
+
+  function paintSelection(open) {
+    const enabled = canChoose(open);
+    if (!enabled) selected = null;
+    for (const [i,card] of cards.entries()) {
+      card.disabled = !enabled || round.board[i] !== null;
+      card.setAttribute('aria-pressed',String(i === selected));
+    }
+  }
+
+  async function choose(index) {
+    if (!canChoose(timer.isOpen()) || round.board[index] !== null) return;
+    if (selected !== index) {
+      selected = index;
+      paintSelection(true);
+      return;
+    }
+    const base = round;
+    pending = base;
+    paintSelection(false);
+    try {
+      await send('memoryCard',{index,turn:base.turn,step:base.step},base);
+    } finally {
+      if (pending === base) {
+        pending = null;
+        paintSelection(timer.isOpen());
+      }
+    }
+  }
+
+  function paintBoard(next) {
+    board.classList.toggle('memory-deal',next.phase === 'deal');
+    for (const [index,card] of cards.entries()) {
+      const value = next.board[index];
+      const face = value === null ? 'back' : value === MEMORY_TRAP ? 'trap' : value === 100 ? 'gold' : 'number';
+      const matched = next.phase === 'reveal' && next.effect.kind === 'pair' && value !== null;
+      card.classList.toggle('memory-matched',matched);
+      if (round && value === round.board[index]) continue;
+      const returning = round && value === null;
+      const refilled = returning && (round.effect?.kind === 'pair' || round.board[index] === MEMORY_TRAP);
+      card.classList.toggle('memory-refill',Boolean(refilled));
+      card.classList.toggle('memory-return',Boolean(returning && !refilled));
+      card.dataset.face = face;
+      if (face === 'number') card.style.setProperty('--memory-color',CARD_COLORS[value]);
+      else card.style.removeProperty('--memory-color');
+      const name = value === null ? '裏向き' : value === MEMORY_TRAP ? 'トラップ' : String(value);
+      card.textContent = value === null ? '' : value === MEMORY_TRAP ? '罠' : String(value);
+      card.setAttribute('aria-label',(Math.floor(index/settings.size)+1)+'行'+(index%settings.size+1)+'列・'+name);
+    }
+  }
+
+  return (next,viewer,watching)=>{
+    if (round?.turn !== next.turn || round?.step !== next.step || me !== viewer) selected = null;
+    if (round?.turn !== next.turn || round?.step !== next.step) pending = null;
+    paintBoard(next);
+    round = next;
+    me = viewer;
+    const {effect,phase,actor,hp} = round;
+    const own = actor === me;
+    const showing = phase === 'reveal';
+    const ownGuide = hp[me] === 0 ? 'トラップを設置するカードを選んでください' :
+      (next.step+1)+'枚目のカードを選んでください';
+    const caption = phase === 'deal' ? 'カードを配っています' :
+      phase === 'return' ? (['pair','trap'].includes(effect.kind) ? 'カードを補充しました' : 'カードを裏に戻します') :
+      showing ? ({pair:'ペア成立！',miss:'ペア不成立',trap:'トラップ発動！'})[effect.kind] :
+      own ? ownGuide : actor+'のターン';
+    guide.dataset.effect = showing && effect.damage === 100 && effect.kind === 'pair' ? 'gold' : showing ? effect.kind : '';
+    if (guide.textContent !== caption) guide.textContent = caption;
+    const hit = showing && effect.targets;
+    const hitText = hit ? [
+      effect.kind === 'trap' ? actor+'に '+effect.damage+' ダメージ' : '全体に '+effect.damage+' ダメージ',
+      ...(effect.eliminated.length ? [effect.eliminated.join('・')+'が脱落'] : []),
+    ].join(' ／ ') : '';
+    if (damage.textContent !== hitText) damage.textContent = hitText;
+    const phaseLabel = ({deal:'配布中',reveal:'結果表示',return:'カードを戻しています'})[phase];
+    timer.update(round,{
+      title:phase === 'deal' ? (watching ? '観戦中' : 'バトル神経衰弱') :
+        ('手番 '+next.turn+' · '+(own ? 'あなた' : actor)+(watching ? ' · 観戦中' : '')),
+      label:phaseLabel,
+    });
+  };
+}

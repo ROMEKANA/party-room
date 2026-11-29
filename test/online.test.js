@@ -6,7 +6,7 @@ import worker from '../dist/server/index.js';
 import {releaseEntries} from '../web/release-data.js';
 import {VERSION} from '../web/version.js';
 import {PLAYER_AVATARS} from '../web/player-profile.js';
-import {BATTLE,JOB_BATTLE,FOUR,NUMBER_CLASH,WEREWOLF,GAMES} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,FOUR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE,GAMES} from '../web/games.js';
 import {TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
 import {api} from '../server/api.js';
 import {shuffle} from '../server/draw.js';
@@ -1327,18 +1327,20 @@ test('update information keeps every past release and filters shared changes by 
   const tier = releaseEntries('tier');
   const circle = releaseEntries('circle-cross');
   const avatarRelease = '5.1.0';
-  const previousReleases = all.filter(entry=>entry.version!==VERSION);
+  const retainedTierReleases = all.filter(entry=>entry.version==='2.0.2' || /^([01]\.|2\.0\.[01]$)/.test(entry.version));
   const byVersion = Object.fromEntries(all.map(entry=>[entry.version,entry]));
-  assert.deepEqual(tier.map(entry=>entry.version),[avatarRelease,...previousReleases.slice(10).map(entry=>entry.version)]);
+  assert.deepEqual(tier.map(entry=>entry.version),[avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
   assert.deepEqual(circle.map(entry=>entry.version),[avatarRelease,'2.0.2','2.0.0']);
   assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),['6.1.1','6.1.0',avatarRelease,'3.0.0']);
   assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),['6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
   assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),['6.1.1',avatarRelease,'5.0.0']);
   assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),['6.1.1','6.0.0']);
-  assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),[VERSION]);
-  assert.deepEqual(all.slice(0,11).map(entry=>entry.version),
-    [VERSION,'6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.equal(all[0].title,'「人狼ゲーム」を追加');
+  assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),['7.0.0']);
+  assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[VERSION]);
+  assert.deepEqual(all.slice(0,12).map(entry=>entry.version),
+    [VERSION,'7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.equal(all[0].title,'「バトル神経衰弱」を追加');
+  assert.equal(byVersion['7.0.0'].title,'「人狼ゲーム」を追加');
   assert.equal(byVersion['6.1.1'].title,'時間制限システムの共通化');
   assert.equal(byVersion['6.1.1'].changes.length,3);
   assert.equal(byVersion['6.1.0'].title,'「名前の知らないあのゲーム」シリーズのバランスを調整');
@@ -2193,4 +2195,138 @@ test('werewolf history expiry preserves active totals during a competing new fin
   assert.equal((await host.send('end')).status,200);
   assert.equal((await host.history()).record.length,0);
   assert.equal(h.raw().wolfTotals,undefined);
+});
+
+test('battle memory keeps hidden cards private and resolves retries, traps, reconnect, history and rematches',async()=>{
+  const h = harness();
+  const a = await h.join('Alpha');
+  const b = await h.join('Beta');
+  const c = await h.join('Gamma');
+  await a.send('browse',{choice:MEMORY_BATTLE});
+  await a.send('choose',{choice:MEMORY_BATTLE});
+  const settings = {size:6,chain:false,seconds:null,trapDamage:20};
+  assert.equal((await b.send('settings',{settings})).status,409);
+  assert.equal((await a.send('settings',{settings})).status,200);
+  assert.equal((await a.send('start')).status,200);
+  const spectator = await h.join('Watcher');
+  const stored = h.raw();
+  const {id} = stored.round;
+  stored.round.board.splice(0,8,50,50,50,50,30,100,100,60);
+  h.sqlite.prepare('UPDATE room SET state=?').run(JSON.stringify(stored));
+  h.advance(1800);
+  const base = (await a.state()).round;
+  assert.equal(base.board.length,36);
+  assert.ok(base.board.every(card=>card===null));
+  assert.equal(base.actor,'Alpha');
+  assert.equal(base.endsAt,null);
+  assert.deepEqual(base,(await spectator.state()).round);
+
+  const request = {id:crypto.randomUUID(),type:'memoryCard',game:MEMORY_BATTLE,scope:id,round:id,
+    turn:base.turn,step:0,index:0};
+  assert.equal((await h.req('action',request,spectator.token)).status,403);
+  assert.equal((await h.req('action',request,b.token)).code,'memoryClosed');
+  const submissions = await Promise.all([
+    h.req('action',request,a.token),
+    h.req('action',request,a.token),
+    h.req('action',{...request,id:crypto.randomUUID(),index:1},a.token),
+  ]);
+  assert.equal(submissions[0].status,200);
+  assert.equal(submissions[1].status,200);
+  assert.equal(submissions[2].code,'memoryClosed');
+  assert.deepEqual((await b.state()).round.board.slice(0,3),[50,null,null]);
+  assert.equal((await a.send('memoryCard',{index:0,turn:base.turn,step:1})).status,400);
+  const restored = await h.join('Alpha');
+  assert.equal((await a.get()).status,401);
+  assert.deepEqual((await restored.state()).round.board.slice(0,3),[50,null,null]);
+  assert.equal((await restored.send('memoryCard',{index:1,turn:base.turn,step:1})).status,200);
+  assert.deepEqual((await spectator.state()).round.hp,{Alpha:100,Beta:50,Gamma:50});
+  h.advance(2500);
+  const flip = async (player,index)=>{
+    const r = (await player.state()).round;
+    return player.send('memoryCard',{index,turn:r.turn,step:r.step});
+  };
+  assert.equal((await flip(b,2)).status,200);
+  assert.equal((await flip(b,3)).status,200);
+  h.advance(2500);
+  const eliminated = (await c.state()).round;
+  assert.equal(eliminated.actor,'Gamma');
+  assert.equal(eliminated.hp.Gamma,0);
+  assert.ok(eliminated.board.every(card=>card===null));
+  assert.equal((await flip(c,7)).status,200);
+  assert.equal(h.raw().round.board[7],'trap');
+  for (const player of [restored,b,c,spectator]) {
+    const view = (await player.state()).round;
+    assert.ok(view.board.every(card=>card===null));
+    assert.equal(view.actor,'Alpha');
+    assert.equal(view.effect,null);
+  }
+  h.advance(1000);
+  assert.equal((await flip(restored,4)).status,200);
+  assert.equal((await flip(restored,7)).status,200);
+  const trap = (await b.state()).round;
+  assert.equal(trap.board[7],'trap');
+  assert.equal(trap.hp.Alpha,30);
+  h.advance(2500);
+  assert.equal((await flip(b,5)).status,200);
+  assert.equal((await flip(b,6)).status,200);
+  h.advance(1100);
+
+  const results = await Promise.all([restored.state(),b.state(),c.state(),spectator.state()]);
+  for (const state of results) {
+    assert.equal(state.playing,false);
+    assert.equal(state.round.winner,'Beta');
+    assert.deepEqual(state.round.ranking,[
+      {id:'Beta',hp:50,rank:1},{id:'Alpha',hp:0,rank:2},{id:'Gamma',hp:0,rank:3},
+    ]);
+  }
+  assert.equal(h.sqlite.prepare('SELECT COUNT(*) AS count FROM round_history').get().count,1);
+  const detail = (await spectator.history(id)).record;
+  assert.deepEqual(detail.ranking,results[0].round.ranking);
+  assert.equal(detail.settings.size,6);
+  assert.deepEqual(detail.roster.map(player=>player.id),['Alpha','Beta','Gamma']);
+  assert.equal(detail.board,undefined);
+  const oldHeaders = {'X-App-Version':'7.0.0'};
+  const oldState = (await h.req('state',null,spectator.token,oldHeaders)).state;
+  assert.equal(oldState.game,null);
+  assert.equal(oldState.roundPlayers,undefined);
+  assert.deepEqual((await h.req('history?game=all',null,spectator.token,oldHeaders)).record,[]);
+  assert.equal((await h.req('history/'+id,null,spectator.token,oldHeaders)).code,'updateRequired');
+  const replay = (await restored.send('start')).state;
+  assert.notEqual(replay.round.id,id);
+  assert.equal(replay.roundPlayers.length,4);
+  assert.equal(replay.memorySettings.size,6);
+  assert.equal(replay.round.hp.Gamma,100);
+});
+
+test('battle memory accepts an in-flight second flip only within the shared deadline grace',async()=>{
+  const h = harness();
+  const host = await h.join('Host');
+  const guest = await h.join('Guest');
+  await host.send('browse',{choice:MEMORY_BATTLE});
+  await host.send('choose',{choice:MEMORY_BATTLE});
+  await host.send('settings',{settings:{hp:50,seconds:1,chain:false}});
+  for (const offset of [TURN_GRACE_DEFAULTS.graceMs,TURN_GRACE_DEFAULTS.graceMs-1]) {
+    await host.send('start');
+    const stored = h.raw();
+    stored.round.board.fill(100);
+    h.sqlite.prepare('UPDATE room SET state=?').run(JSON.stringify(stored));
+    h.advance(stored.round.settings.dealMs+TURN_GRACE_DEFAULTS.readyMs);
+    const {turn} = (await host.state()).round;
+    assert.equal((await host.send('memoryCard',{turn,step:0,index:0})).status,200);
+    h.advance(1000+offset);
+    const [attempt] = await Promise.all([
+      host.send('memoryCard',{turn,step:1,index:1}), guest.get(),
+    ]);
+    if (offset===TURN_GRACE_DEFAULTS.graceMs) {
+      assert.equal(attempt.code,'memoryClosed');
+      assert.ok((await guest.state()).round.board.every(value=>value===null));
+      assert.equal(h.raw().round.hp.Guest,50);
+      await host.send('end');
+    } else {
+      assert.equal(attempt.status,200);
+      assert.equal(h.raw().round.hp.Guest,0);
+      h.advance(stored.round.settings.revealMs);
+      assert.equal((await guest.state()).round.winner,'Host');
+    }
+  }
 });
