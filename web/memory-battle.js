@@ -3,6 +3,7 @@ import {ADVANCED_MEMORY_BATTLE,GAMES,MEMORY_BATTLE} from './games.js';
 import {MEMORY_BONUSES,MEMORY_CARDS,MEMORY_CHOICES,MEMORY_TRAP} from './memory-battle-rules.js';
 import {setting} from './settings.js';
 import {timedTurnUI} from './timed-turn.js';
+import {playSound,prepareSound} from './sound.js';
 
 export const MEMORY_RULES = [
   ['勝利条件','2〜10人で遊びます。全員が同じHPから始まり、最後まで生き残った1人が勝ちです。'],
@@ -18,6 +19,7 @@ export const MEMORY_RULES = [
 const BASIC = {size:'盤面サイズ',hp:'初期HP',seconds:'制限時間',chain:'連続めくり',traps:'トラップ',trapDamage:'トラップダメージ'};
 const DETAIL = {distribution:'カードの出現率',dealMs:'最初の配布',flipMs:'めくる・裏に戻す',revealMs:'2枚目・トラップの結果表示'};
 const SIZE_LABELS = {4:'小',5:'中',6:'大'};
+const FRESH_DEADLINE_MS = 200;
 const CARD_COLORS = Object.fromEntries(MEMORY_CARDS.map(({value,color})=>[value,color]));
 
 function format(key,value) {
@@ -136,15 +138,17 @@ export function memoryBattleUI() {
       controller = new AbortController();
       area = el('section','memory-play');
       root.append(area);
-      update = mount(area,s.round.settings,GAMES[s.game ?? MEMORY_BATTLE].title,send,serverNow,controller.signal);
+      const game = s.game ?? MEMORY_BATTLE;
+      update = mount(area,s.round.settings,GAMES[game].title,send,serverNow,controller.signal,
+        game === ADVANCED_MEMORY_BATTLE);
     }
     update(s.round,s.me,!s.roundPlayers.some(player=>player.id === s.me));
   }
   return {render,reset};
 }
 
-function mount(root,settings,title,send,serverNow,signal) {
-  const timer = timedTurnUI(root,{serverNow,signal,reserveTrack:true,onOpenChange:paintSelection});
+function mount(root,settings,title,send,serverNow,signal,withSound) {
+  const timer = timedTurnUI(root,{serverNow,signal,reserveTrack:true,onOpenChange:onTimerOpenChange});
   const stage = el('div','memory-stage');
   const board = el('div','memory-board');
   board.setAttribute('role','group');
@@ -164,10 +168,22 @@ function mount(root,settings,title,send,serverNow,signal) {
   stage.append(board);
   root.append(stage,guide,damage);
 
-  let round,me,selected = null,pending = null;
+  let round,me,selected = null,pending = null,soundOnDeadline = false;
   const canChoose = open=>open && round?.actor === me && pending === null;
   const available = index=>round?.board[index] === null && round.bonus?.first !== index;
   const cardFace = (state,index)=>state.peek?.index === index ? state.peek.card : state.board[index];
+
+  if (withSound) document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) soundOnDeadline = false;
+  },{signal});
+
+  function onTimerOpenChange(open) {
+    if (soundOnDeadline && !open && selected !== null && round.endsAt !== null) {
+      const elapsed = serverNow() - round.endsAt;
+      if (elapsed >= 0 && elapsed <= FRESH_DEADLINE_MS) playSound('deselect',false);
+    }
+    paintSelection(open);
+  }
 
   function paintSelection(open) {
     const enabled = canChoose(open);
@@ -185,13 +201,18 @@ function mount(root,settings,title,send,serverNow,signal) {
     if (selected !== index) {
       selected = index;
       paintSelection(true);
+      if (withSound) {
+        soundOnDeadline = true;
+        playSound('select');
+      }
       return;
     }
     const base = round;
+    const confirm = withSound ? prepareSound('confirm') : null;
     pending = base;
     paintSelection(false);
     try {
-      await send('memoryCard',{index,turn:base.turn,step:base.step},base);
+      if (await send('memoryCard',{index,turn:base.turn,step:base.step},base)) confirm?.();
     } finally {
       if (pending === base) {
         pending = null;

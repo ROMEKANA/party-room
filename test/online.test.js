@@ -1337,16 +1337,18 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(tier.map(entry=>entry.version),[avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
   assert.deepEqual(circle.map(entry=>entry.version),[avatarRelease,'2.0.2','2.0.0']);
   assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),['6.1.1','6.1.0',avatarRelease,'3.0.0']);
-  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[VERSION,'6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
+  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),['9.1.0','6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
   assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),['6.1.1',avatarRelease,'5.0.0']);
   assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),['6.1.1','6.0.0']);
   assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),['7.0.0']);
   assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),['8.0.0']);
-  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),['9.0.0']);
-  assert.deepEqual(all.slice(0,15).map(entry=>entry.version),
-    [VERSION,'9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.equal(all[0].title,'「真・名前の知らないあのゲーム」に3職業を追加');
-  assert.ok(all[0].changes.every(change=>change.gameIds.length===1 && change.gameIds[0]===JOB_BATTLE));
+  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'9.0.0']);
+  assert.deepEqual(all.slice(0,16).map(entry=>entry.version),
+    [VERSION,'9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.equal(all[0].title,'「真・バトル神経衰弱」に効果音を追加');
+  assert.deepEqual(all[0].changes.map(change=>change.gameIds),[[ADVANCED_MEMORY_BATTLE],[]]);
+  assert.equal(byVersion['9.1.0'].title,'「真・名前の知らないあのゲーム」に3職業を追加');
+  assert.ok(byVersion['9.1.0'].changes.every(change=>change.gameIds.length===1 && change.gameIds[0]===JOB_BATTLE));
   assert.equal(byVersion['9.0.1'].title,'ゲーム一覧の見切れを修正');
   assert.ok(byVersion['9.0.1'].changes.every(change=>change.gameIds.length===0));
   assert.equal(byVersion['9.0.0'].title,'「真・バトル神経衰弱」を追加');

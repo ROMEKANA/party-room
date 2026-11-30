@@ -82,7 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「真・名前の知らないあのゲーム」に3職業を追加',changes:[
+  {version:VERSION,title:'「真・バトル神経衰弱」に効果音を追加',changes:[
+    {description:'カードの選択・確定・解除や、ダイアログの開閉に短い効果音が鳴ります。',gameIds:[ADVANCED_MEMORY_BATTLE]},
+    {description:'入室前の右上にあるスピーカーボタンで効果音のオン・オフを切り替えられます。設定は端末ごとに保存されます。',gameIds:[]},
+  ]},
+  {version:'9.1.0',title:'「真・名前の知らないあのゲーム」に3職業を追加',changes:[
     {description:'防御しながらエネルギーを得る魔法騎士、次のターンに使い魔が攻撃する召喚士、単体攻撃でHPを回復する吸血鬼が加わり、全13職業になりました。',gameIds:[JOB_BATTLE]},
     {description:'僧侶と吸血鬼のHP回復は、そのターンのダメージを受けた後に生き残った場合に適用されます。',gameIds:[JOB_BATTLE]},
   ]},

@@ -150,7 +150,15 @@ nav button{padding-inline:6px}
 
 .brand-version{background:none;border:0;padding:5px 0;font-family:inherit;line-height:1.3}
 .brand-version:hover{text-decoration:underline}
-#release-history{flex-shrink:0;font-size:clamp(10px,3.1vw,12px);padding-inline:clamp(5px,2vw,9px)}
+.entrance-actions{display:flex;align-items:center;gap:5px;flex:none}
+header:has(.entrance-actions:not([hidden])){gap:6px}
+header:has(.entrance-actions:not([hidden])) .brand{min-width:0;white-space:normal;align-items:center;word-break:keep-all}
+header:has(.entrance-actions:not([hidden])) .brand-version{flex:none}
+#release-history{flex-shrink:0;font-size:clamp(10px,3.1vw,12px);padding-inline:clamp(5px,2vw,9px);white-space:nowrap}
+#sound-toggle{display:grid;place-items:center;width:44px;height:44px;padding:0}
+#sound-toggle svg{width:20px;height:20px}
+#sound-toggle[aria-pressed=true] .sound-slash,#sound-toggle[aria-pressed=false] .sound-waves{display:none}
+@media(max-width:420px){header:has(.entrance-actions:not([hidden])) .brand{font-size:12px}}
 .release-dialog{width:min(100%,680px);height:100%;display:flex;flex-direction:column;min-height:0}
 .release-dialog .modal-head{flex:none}
 .release-dialog .dialog-body{flex:1;min-height:0;display:flex}

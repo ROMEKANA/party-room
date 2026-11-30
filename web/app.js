@@ -7,6 +7,7 @@ import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {placementProblem,remainingCards} from './placement.js';
 import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
 import {VERSION} from './version.js';
+import {soundEnabled,setSoundEnabled} from './sound.js';
 import {lobby} from './party.js';
 import {circlePlay,circleSettings} from './circle.js';
 import {battlePlayerMark,battleSettings,battleUI} from './battle.js';
@@ -53,6 +54,15 @@ const sync = connect((next,previous) => {
 $('update-overlay').addEventListener('cancel',event=>event.preventDefault());
 $('brand-version').textContent = 'ver'+VERSION;
 $('brand-version').setAttribute('aria-label','ver'+VERSION+'のアップデート情報を開く');
+const soundToggle = $('sound-toggle');
+function paintSoundToggle() {
+  soundToggle.setAttribute('aria-pressed',String(soundEnabled()));
+}
+soundToggle.onclick = ()=>{
+  setSoundEnabled(!soundEnabled());
+  paintSoundToggle();
+};
+paintSoundToggle();
 function notice(message,network = false) {
   $('notice').dataset.connection = String(network);
   $('notice').textContent = message;
@@ -150,7 +160,7 @@ function render() {
     ownCardsHidden = false;
   }
   $('entrance').hidden = Boolean(state);
-  $('release-history').hidden = Boolean(state);
+  $('entrance-actions').hidden = Boolean(state);
   $('nav').hidden = $('players').hidden = !state;
   const tierBoard = Boolean(state?.game === TIER && r);
   for (const id of ['intro','board','deck']) $(id).hidden = !tierBoard;

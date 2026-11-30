@@ -16,6 +16,7 @@ import {gameCard} from './party.js';
 import {releaseHistory} from './releases.js';
 import {setting} from './settings.js';
 import {TURN_GRACE_CHOICES} from './time-settings.js';
+import {playSound} from './sound.js';
 
 export function dialogs(getState,send,loadHistory) {
   const overlay = $('overlay'), dialog = $('dialog'), peekButton = $('peek-board');
@@ -96,6 +97,7 @@ export function dialogs(getState,send,loadHistory) {
   function open(kind, data = {}) {
     clearTimeout(historyTimer);
     const s = getState(), r = s?.round;
+    const previous = panel;
     panel = {kind,data,game:data.game ?? s?.game ?? null,scope:s?.scope,round:r?.id,version:r?.version,draftRevision:r?.draftRevision};
     tab = 0;
     problem = '';
@@ -105,14 +107,20 @@ export function dialogs(getState,send,loadHistory) {
       refreshHistory(panel);
     }
     render(true);
+    if (s?.game === ADVANCED_MEMORY_BATTLE && panel && !overlay.hidden &&
+        (previous?.kind !== kind || previous?.scope !== panel.scope)) playSound('open');
   }
   function close() {
     clearTimeout(historyTimer);
     const trigger = panel?.kind === 'releaseHistory' ? $(panel.data.trigger) : null;
+    const s = getState();
+    const soundedPanel = s?.game === ADVANCED_MEMORY_BATTLE && panel &&
+      panel.scope === s.scope && !overlay.hidden;
     panel = null;
     problem = '';
     render(true);
-    if (trigger) (trigger.hidden ? $('brand-version') : trigger).focus({preventScroll:true});
+    if (soundedPanel && overlay.hidden) playSound('close');
+    if (trigger) (trigger.closest('[hidden]') ? $('brand-version') : trigger).focus({preventScroll:true});
   }
   function error(message) {
     problem = message;

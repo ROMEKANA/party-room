@@ -13,8 +13,17 @@
 <link rel="stylesheet" href="./advanced-memory-art.css"></head>
 <body><main class="app">
   <header>
-    <div class="brand">いつでもパーティールーム <button id="brand-version" class="brand-version" type="button" aria-label="アップデート情報を開く" aria-haspopup="dialog"></button></div>
-    <button id="release-history" class="control" type="button" aria-haspopup="dialog">アップデート情報</button>
+    <div class="brand"><span>いつでも<wbr>パーティールーム</span> <button id="brand-version" class="brand-version" type="button" aria-label="アップデート情報を開く" aria-haspopup="dialog"></button></div>
+    <div id="entrance-actions" class="entrance-actions">
+      <button id="release-history" class="control" type="button" aria-haspopup="dialog">アップデート情報</button>
+      <button id="sound-toggle" class="control" type="button" aria-label="効果音" aria-pressed="true">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9h4l5-4v14l-5-4H3z"/>
+          <path class="sound-waves" d="M15 9a4 4 0 0 1 0 6m3-8a7 7 0 0 1 0 10"/>
+          <path class="sound-slash" d="m3 3 18 18"/>
+        </svg>
+      </button>
+    </div>
     <nav id="nav" aria-label="ゲームのメニュー" hidden>
       <button id="roundHistory">履歴</button><button id="rules">ルール</button><button id="settings">設定</button><button id="menu">メニュー</button>
     </nav>
