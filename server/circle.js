@@ -76,3 +76,8 @@ export function view(g,id) {
 	return {id:matchId, phase, version, round, bid, flipped, outcome, ownPlaced:g.players.find(p=>p.id===id)?.stack||[],host:g.host===id,turn:g.players.findIndex(p=>p.id===g.turn),parent:g.players.findIndex(p=>p.id===g.parent),bidder:g.players.findIndex(p=>p.id===g.bidder),winner:g.players.findIndex(p=>p.id===g.winner),passed:(g.passed||[]).map(x=>g.players.findIndex(p=>p.id===x)),players:g.players.map(p=>({name:p.name,me:p.id===id,cards:p.id===id?p.cards:null,count:p.cards.length,stack:p.stack.length,revealed:p.revealed,wins:p.wins})),
 		log:g.log};
 }
+
+export function circleHistorySnapshot(round,roster) {
+  const board = view(round,null);
+  return {overview:{winner:board.players[board.winner].name,rounds:board.round},details:{board,roster}};
+}

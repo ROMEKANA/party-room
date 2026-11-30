@@ -82,7 +82,12 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「真・バトル神経衰弱」に効果音を追加',changes:[
+  {version:VERSION,title:'神経衰弱の終了画面と共通画面を改善',changes:[
+    {description:'勝利が決まると、同じ盤面ですべてのカードと罠を公開し、決着カードを強調します。対戦履歴でも最終盤面を確認できます。',gameIds:[MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE]},
+    {description:'スマートフォンで意図せず画面が拡大するのを抑え、全ゲームで1画面レイアウトの基盤を共通化しました。',gameIds:[]},
+    {description:'対戦履歴の保存と表示で、ゲーム共通の処理を再利用するように整理しました。',gameIds:[]},
+  ]},
+  {version:'9.1.1',title:'「真・バトル神経衰弱」に効果音を追加',changes:[
     {description:'カードの選択・確定・解除や、ダイアログの開閉に短い効果音が鳴ります。',gameIds:[ADVANCED_MEMORY_BATTLE]},
     {description:'入室前の右上にあるスピーカーボタンで効果音のオン・オフを切り替えられます。設定は端末ごとに保存されます。',gameIds:[]},
   ]},

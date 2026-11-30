@@ -1341,12 +1341,14 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),['6.1.1',avatarRelease,'5.0.0']);
   assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),['6.1.1','6.0.0']);
   assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),['7.0.0']);
-  assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),['8.0.0']);
-  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'9.0.0']);
-  assert.deepEqual(all.slice(0,16).map(entry=>entry.version),
-    [VERSION,'9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.equal(all[0].title,'「真・バトル神経衰弱」に効果音を追加');
-  assert.deepEqual(all[0].changes.map(change=>change.gameIds),[[ADVANCED_MEMORY_BATTLE],[]]);
+  assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'8.0.0']);
+  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'9.1.1','9.0.0']);
+  assert.deepEqual(all.slice(0,17).map(entry=>entry.version),
+    [VERSION,'9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.equal(all[0].title,'神経衰弱の終了画面と共通画面を改善');
+  assert.deepEqual(all[0].changes.map(change=>change.gameIds),[[MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE],[],[]]);
+  assert.equal(byVersion['9.1.1'].title,'「真・バトル神経衰弱」に効果音を追加');
+  assert.deepEqual(byVersion['9.1.1'].changes.map(change=>change.gameIds),[[ADVANCED_MEMORY_BATTLE],[]]);
   assert.equal(byVersion['9.1.0'].title,'「真・名前の知らないあのゲーム」に3職業を追加');
   assert.ok(byVersion['9.1.0'].changes.every(change=>change.gameIds.length===1 && change.gameIds[0]===JOB_BATTLE));
   assert.equal(byVersion['9.0.1'].title,'ゲーム一覧の見切れを修正');
@@ -2300,6 +2302,7 @@ test('battle memory keeps hidden cards private and resolves retries, traps, reco
   const base = (await a.state()).round;
   assert.equal(base.board.length,36);
   assert.ok(base.board.every(card=>card===null));
+  assert.equal(base.finalBoard,undefined);
   assert.equal(base.actor,'Alpha');
   assert.equal(base.endsAt,null);
   assert.deepEqual(base,(await spectator.state()).round);
@@ -2351,13 +2354,25 @@ test('battle memory keeps hidden cards private and resolves retries, traps, reco
   assert.equal(trap.hp.Alpha,30);
   h.advance(2500);
   assert.equal((await flip(b,5)).status,200);
+  const decisiveBoard = h.raw().round.board;
   assert.equal((await flip(b,6)).status,200);
+  const ending = (await spectator.state()).round;
+  assert.equal(ending.phase,'reveal');
+  assert.deepEqual(ending.finalBoard.board,decisiveBoard);
+  assert.deepEqual(ending.finalBoard.highlight,[5,6]);
+  assert.equal(ending.finalBoard.winner,'Beta');
+  assert.deepEqual(ending.finalBoard.players.map(({id,hp})=>[id,hp]),[['Alpha',0],['Beta',50],['Gamma',0]]);
+  assert.equal((await b.send('memoryCard',{index:1,turn:ending.turn,step:ending.step})).code,'memoryClosed');
+  const lateWatcher = await h.join('Late');
+  assert.deepEqual((await lateWatcher.state()).round.finalBoard,ending.finalBoard);
+  await lateWatcher.send('leave');
   h.advance(1100);
 
   const results = await Promise.all([restored.state(),b.state(),c.state(),spectator.state()]);
   for (const state of results) {
     assert.equal(state.playing,false);
     assert.equal(state.round.winner,'Beta');
+    assert.deepEqual(state.round.finalBoard,ending.finalBoard);
     assert.deepEqual(state.round.ranking,[
       {id:'Beta',hp:50,rank:1},{id:'Alpha',hp:0,rank:2},{id:'Gamma',hp:0,rank:3},
     ]);
@@ -2368,6 +2383,7 @@ test('battle memory keeps hidden cards private and resolves retries, traps, reco
   assert.equal(detail.settings.size,6);
   assert.deepEqual(detail.roster.map(player=>player.id),['Alpha','Beta','Gamma']);
   assert.equal(detail.board,undefined);
+  assert.deepEqual(detail.finalBoard,ending.finalBoard);
   const oldHeaders = {'X-App-Version':'7.0.0'};
   const oldState = (await h.req('state',null,spectator.token,oldHeaders)).state;
   assert.equal(oldState.game,null);
@@ -2379,6 +2395,7 @@ test('battle memory keeps hidden cards private and resolves retries, traps, reco
   assert.equal(replay.roundPlayers.length,4);
   assert.equal(replay.memorySettings.size,6);
   assert.equal(replay.round.hp.Gamma,100);
+  assert.equal(replay.round.finalBoard,undefined);
 });
 
 test('battle memory accepts an in-flight second flip only within the shared deadline grace',async()=>{
@@ -2503,8 +2520,13 @@ test('advanced battle memory isolates settings, private information and results 
   assert.equal((await flip(host,6)).status,200);
   assert.equal((await flip(host,7)).status,200);
   await nextBonus(100);
+  const decisiveBoard = h.raw().round.board;
   assert.equal((await flip(host,8)).state.round.effect.specialWin,true);
-  assert.equal((await watcher.state()).round.board[8],100);
+  const ending = (await watcher.state()).round;
+  assert.equal(ending.board[8],100);
+  assert.deepEqual(ending.finalBoard.board,decisiveBoard);
+  assert.deepEqual(ending.finalBoard.highlight,[6,7,8]);
+  assert.equal(ending.finalBoard.specialWin,true);
   h.advance(1000);
   const states = await Promise.all([host.state(),guest.state(),watcher.state()]);
   for (const view of states) {
@@ -2518,6 +2540,7 @@ test('advanced battle memory isolates settings, private information and results 
   assert.deepEqual(history.ranking,states[0].round.ranking);
   assert.equal(history.peek,undefined);
   assert.equal(history.board,undefined);
+  assert.deepEqual(history.finalBoard,ending.finalBoard);
   assert.equal(h.sqlite.prepare('SELECT COUNT(*) AS count FROM round_history').get().count,1);
   const legacy = {'X-App-Version':'8.0.0'};
   assert.equal((await h.req('state',null,guest.token,legacy)).state.round,null);

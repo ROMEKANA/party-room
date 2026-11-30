@@ -1,3 +1,4 @@
+import {historyCount,historyParticipants} from './history-display.js';
 import {setting} from './settings.js';
 import {timedTurnUI} from './timed-turn.js';
 import {button,el} from './board.js';
@@ -252,7 +253,7 @@ function playerCard(player,s,round,review,animate,onTarget) {
 }
 
 function battleCards(root,s,round,review,animate,onTarget) {
-  const board = el('section','battle-cards');
+  const board = el('section','game-fill battle-cards');
   board.setAttribute('aria-label','対戦プレイヤー');
   const groups = round.settings.mode === 'royale' ? [round.players] :
     (round.settings.mode === 'teams' ? ['pink','blue'] : ['boss','party']).map(team=>round.players.filter(p=>p.team === team));
@@ -363,7 +364,7 @@ export function battleUI() {
     const status = el('p','battle-input-status');
     if (me) {
       const keys = availableActions(r,me);
-      const controls = el('section','battle-controls');
+      const controls = el('section','game-footer battle-controls');
       controls.setAttribute('aria-label','行動選択');
       const choices = el('div','battle-actions battle-actions-'+keys.length);
       for (const kind of keys) {
@@ -464,3 +465,14 @@ export function battleUI() {
 
   return {render,reset};
 }
+
+export const battleHistoryHandler = {
+  list:record=>({
+    icon:'⚡ ',topic:battleOutcome(record.outcome),
+    meta:`${BATTLE_MODES[record.mode]} ／ ${historyCount(record)} ／ ${record.turn}ターン`,
+  }),
+  detail(body,record,{me}) {
+    historyParticipants(body,record.roster ?? record.players.map(({id,color})=>({id,color})),{me});
+    battleHistory(body,record);
+  },
+};

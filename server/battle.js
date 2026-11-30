@@ -329,3 +329,12 @@ export function battleView(round, id, roster = []) {
     ownMove:current,
   };
 }
+
+export function battleHistorySnapshot(round,roster) {
+  const {settings,players,boss,previous} = battleView(round,null);
+  const {turn,outcome,jobRulesVersion} = round;
+  return {
+    overview:{mode:settings.mode,turn,outcome,...(jobRulesVersion ? {jobRulesVersion} : {})},
+    details:{settings,players,boss,previous,roster},
+  };
+}

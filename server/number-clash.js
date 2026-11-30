@@ -1,4 +1,4 @@
-import {NUMBER_CHOICES,handCards,pointCards} from '../web/number-clash-rules.js';
+import {NUMBER_CHOICES,handCards,numberSettingsSummary,pointCards} from '../web/number-clash-rules.js';
 import {shuffle} from './draw.js';
 import {requireGame} from './room.js';
 import {acceptsTimedMove,advanceTimedSelection,allTimedPlayersReady,beginTimedTurn,recordTimedMove,turnGrace} from './timed-turn.js';
@@ -113,4 +113,8 @@ export function numberView(round, id) {
     ...(revealed ? {revealed} : {}),
     ...(judgment ? {judgment} : {}),
   };
+}
+
+export function numberHistorySnapshot(round,roster) {
+  return {details:{settings:numberSettingsSummary(round.settings),ranking:numberRankings(round),roster}};
 }

@@ -1,3 +1,4 @@
+import {historyCount,historyParticipants} from './history-display.js';
 import {button,el} from './board.js';
 
 export const CIRCLE_RULES = [
@@ -19,7 +20,7 @@ export function circleSettings(root,s) {
 }
 
 export function circleTable(root,g,send) {
-  const grid = el('div','circle-grid');
+  const grid = el('div',send ? 'game-fill circle-grid' : 'circle-grid');
   const me = g.players.find(player=>player.me);
   const mine = Boolean(me && g.players[g.turn]?.me);
   for (const [index,player] of g.players.entries()) {
@@ -59,7 +60,7 @@ export function circlePlay(root,g,send,host) {
   if (g.phase==='reveal') info.push(`成功 ${g.flipped} / ${g.bid}`);
   root.append(el('p','circle-info',info.join(' · ')));
   circleTable(root,g,send);
-  const actions = el('div','circle-actions');
+  const actions = el('div','game-footer circle-actions');
   if (g.phase==='finished') {
     actions.append(el('p','',g.players[g.winner].name+'の勝利！'));
   } else if (g.phase==='result') {
@@ -95,3 +96,13 @@ export function circlePlay(root,g,send,host) {
   }
   root.append(actions);
 }
+
+export const circleHistoryHandler = {
+  list:record=>({icon:'○× ',topic:record.winner+'の勝利',meta:`${historyCount(record)} ／ ${record.rounds}ラウンド`}),
+  detail(body,record,{me}) {
+    historyParticipants(body,record.roster ?? record.board.players.map(player=>({id:player.name})),{me});
+    body.append(el('h3','circle-heading',record.winner+'の勝利'),
+      el('p','circle-info',`${historyCount(record)} · ${record.rounds}ラウンド`));
+    circleTable(body,record.board);
+  },
+};

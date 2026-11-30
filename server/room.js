@@ -117,14 +117,18 @@ function reconcileBattleRoster(s) {
   }
 }
 
+export function roundRoster(round) {
+  return round.ids.map((id,index) => {
+    const color = round.colors?.[index];
+    return {id,color,avatarId:resolveAvatarId(round.avatarIds?.[index],color)};
+  });
+}
+
 export function roundPlayers(s, now) {
   const active = playing(s);
-  return s.round.ids.map((id,index) => {
+  return roundRoster(s.round).map(({id,color,avatarId}) => {
     const player = s.players.find(p => p.id === id);
-    const color = s.round.colors[index];
-    const avatarId = resolveAvatarId(active ? player?.avatarId ?? s.round.avatarIds?.[index] :
-      s.round.avatarIds?.[index],color);
-    return {id,color,avatarId,online:isOnline(player,now)};
+    return {id,color,avatarId:active ? resolveAvatarId(player?.avatarId ?? avatarId,color) : avatarId,online:isOnline(player,now)};
   });
 }
 const currentNominees = settings => ({

@@ -6,6 +6,7 @@ import {avatarPicker,renderPlayers} from './player-display.js';
 import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {placementProblem,remainingCards} from './placement.js';
 import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
+import {trackViewport} from './layout.js';
 import {VERSION} from './version.js';
 import {soundEnabled,setSoundEnabled} from './sound.js';
 import {lobby} from './party.js';
@@ -97,16 +98,7 @@ for (const id of ['brand-version','release-history']) {
   $(id).onclick = event=>panel.open('releaseHistory',{trigger:event.currentTarget.id});
 }
 new ResizeObserver(()=>fit()).observe($('board'));
-function viewport() {
-  const view = window.visualViewport;
-  if (view) {
-    document.documentElement.style.setProperty('--viewport',view.height+'px');
-    document.documentElement.style.setProperty('--viewport-top',view.offsetTop+'px');
-  }
-}
-window.visualViewport?.addEventListener('resize',viewport);
-window.visualViewport?.addEventListener('scroll',viewport);
-viewport();
+trackViewport();
 
 let wakeLock = null, wakeLockPending = false;
 async function keepScreenAwake() {
@@ -147,10 +139,24 @@ function renderRoomPlayers(s,select) {
     const score = !spectator && scores && Object.hasOwn(scores,id) ? scores[id] : undefined;
     const entry = {...player,roles,mark,score};
     if (game===WEREWOLF && round) return wolfPlayer(entry,round);
-    if (isMemoryBattle(game) && round) return memoryPlayer(entry,round);
+    if (isMemoryBattle(game) && round) {
+      const finalPlayer = round.finalBoard?.players.find(p=>p.id === id);
+      return memoryPlayer(finalPlayer ? {...entry,...finalPlayer} : entry,round);
+    }
     return game === FOUR && round ? fourPlayer(entry,round.pieces,s.playing ? round.order : []) : entry;
   });
   renderPlayers($('players'),players,{me,select,selected:resultPlayer,selectionLabel:id=>id+'のTier表'});
+}
+
+function partyActions({me,host,playing,round,startProblem},send) {
+  if (me !== host || playing) return null;
+  const actions = el('div','party-actions');
+  const start = button(round ? 'もう一度遊ぶ' : 'ゲーム開始',()=>send('start'),'primary');
+  start.disabled = Boolean(startProblem);
+  actions.append(start);
+  if (round) actions.append(button('設定に戻る',()=>send('backSettings')));
+  actions.append(button('ロビーに戻る',()=>send('lobby')));
+  return actions;
 }
 
 function render() {
@@ -173,7 +179,8 @@ function render() {
   if (!numberGame || !r) numberClash.reset();
   const fourGame = state?.game === FOUR;
   const memoryGame = isMemoryBattle(state?.game);
-  if (!memoryGame || !state?.playing) memory.reset();
+  const memoryBoard = memoryGame && r && (state.playing || r.finalBoard);
+  if (!memoryBoard) memory.reset();
   const wolfGame = state?.game === WEREWOLF;
   document.documentElement.classList.toggle('wolf-game',wolfGame);
   document.documentElement.classList.toggle('wolf-night',wolfGame && r?.phase==='night');
@@ -199,7 +206,7 @@ function render() {
     }
     lastScreen = '';
     const root = $('party');
-    root.className = 'party-screen wolf-screen';
+    root.className = 'game-layout party-screen wolf-screen';
     werewolf.render(root,s,(...args)=>sync.send(...args),sync.serverNow,panel.open);
     panel.render();
     return;
@@ -211,16 +218,16 @@ function render() {
       renderRoomPlayers(s);
       const root = $('party');
       const send = (...args)=>sync.send(...args);
-      if (memoryGame && s.playing) {
-        root.className = 'party-screen memory-screen';
+      if (memoryBoard) {
+        root.className = 'game-layout party-screen memory-screen';
         if (root.dataset.memoryMatch !== r.id) root.replaceChildren();
         root.dataset.memoryMatch = r.id;
-        memory.render(root,s,send,sync.serverNow);
+        memory.render(root,s,send,sync.serverNow,partyActions);
         panel.render();
         return;
       }
       if (fourGame && s.playing) {
-        root.className = 'party-screen four-screen';
+        root.className = 'game-layout party-screen four-screen';
         if (root.dataset.fourMatch !== r.id) root.replaceChildren();
         root.dataset.fourMatch = r.id;
         four.render(root,s,send,sync.serverNow);
@@ -228,7 +235,7 @@ function render() {
         return;
       }
       if (numberGame && s.playing) {
-        root.className = 'party-screen number-screen';
+        root.className = 'game-layout party-screen number-screen';
         if (root.dataset.numberMatch !== r.id) root.replaceChildren();
         root.dataset.numberMatch = r.id;
         numberClash.render(root,s,send,sync.serverNow);
@@ -240,7 +247,7 @@ function render() {
       delete root.dataset.memoryMatch;
       root.replaceChildren();
       const roundClass = battleGame?'battle-screen':numberGame?'number-results':fourGame?'four-results':memoryGame?'memory-results':'circle-screen';
-      root.className = 'party-screen '+(!s.game?'lobby-screen':r?roundClass:'setup-screen');
+      root.className = 'game-layout party-screen '+(!s.game?'lobby-screen':r?roundClass:'setup-screen');
       if (!s.game) lobby(root,s,send,(...args)=>panel.open(...args));
       else {
         const host = s.me===s.host;
@@ -271,15 +278,9 @@ function render() {
           root.append(settings);
           if (s.startProblem) root.append(el('p','deck-message',s.startProblem));
         }
-        if (host && !s.playing) {
-          const actions = el('div','party-actions');
-          const start = button(r?'もう一度遊ぶ':'ゲーム開始',()=>send('start'),'primary');
-          start.disabled = Boolean(s.startProblem);
-          actions.append(start);
-          if (r) actions.append(button('設定に戻る',()=>send('backSettings')));
-          actions.append(button('ロビーに戻る',()=>send('lobby')));
-          root.append(actions);
-        } else if (!r && !host) root.append(el('p','deck-message','ホストがゲームを開始します。'));
+        const actions = partyActions(s,send);
+        if (actions) root.append(actions);
+        else if (!r && !host) root.append(el('p','deck-message','ホストがゲームを開始します。'));
       }
     }
     panel.render();

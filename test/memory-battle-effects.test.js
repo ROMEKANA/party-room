@@ -305,3 +305,20 @@ test('the 100 check is distinct from ordinary flips and handles success, failure
     }
   }
 });
+
+test('an attack on the third flip highlights only its matching pair',()=>{
+  const round = game([60,60,20,30,20,trap],{hp:150},['a','b']);
+  round.hp.b = 80;
+  match(round);
+  settle(round);
+  pick(round,2);
+  pick(round,3);
+  const decisiveBoard = [...round.board];
+  pick(round,4);
+  const final = memoryView(round,'b').finalBoard;
+  assert.deepEqual(final.highlight,[2,4]);
+  assert.deepEqual(final.board,decisiveBoard);
+  assert.equal(final.winner,'a');
+  assert.equal(final.specialWin,false);
+  assert.equal(final.players[1].hp,0);
+});

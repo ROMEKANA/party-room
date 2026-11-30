@@ -1,0 +1,7 @@
+/* Apply at the scroll containers as well as the page so scrolling stays enabled. */
+:where(html,body,.app,.overlay,.entrance,.setup-screen,.history-list,.history-detail .dialog-body,
+  .release-list,.consensus-scroll,.circle-log,.rules-dialog .dialog-body,
+  .game-list-dialog .dialog-body,.wolf-log,.memory-results,.memory-ranks,.update-dialog) {
+  touch-action:pan-x pan-y;
+}
+:where(input,textarea,select) {font-size:max(16px,1em)}

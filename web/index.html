@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#f5f4ee">
 <title>いつでもパーティールーム</title>
 <meta name="description" content="みんなでtier表、Circle & Cross、名前の知らないあのゲームを友だちと遊べるオンラインゲーム。">
@@ -10,7 +10,9 @@
 <link rel="apple-touch-icon" href="./apple-touch-icon.png" sizes="180x180">
 <link rel="icon" href="./favicon.png" type="image/png" sizes="32x32">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./advanced-memory-art.css"></head>
+<link rel="stylesheet" href="./advanced-memory-art.css">
+<link rel="stylesheet" href="./layout.css">
+<link rel="stylesheet" href="./touch.css"></head>
 <body><main class="app">
   <header>
     <div class="brand"><span>いつでも<wbr>パーティールーム</span> <button id="brand-version" class="brand-version" type="button" aria-label="アップデート情報を開く" aria-haspopup="dialog"></button></div>
@@ -41,14 +43,14 @@
     </form>
   </section>
   <section id="players" class="players" aria-label="プレイヤー" hidden></section>
-  <section id="party" class="party-screen" hidden></section>
+  <section id="party" class="game-layout party-screen" hidden></section>
   <section id="intro" class="intro" hidden>
     <div class="title-line"><h1 id="board-title"></h1><span id="life" class="pill"></span></div>
     <div class="subline"><span id="phase-label"></span><span id="progress"></span></div>
     <div class="progress-track"><div id="progress-bar"></div></div>
   </section>
-  <section id="board" class="board" aria-label="ティア表" hidden></section>
-  <section id="deck" class="deck" aria-label="現在の操作" hidden>
+  <section id="board" class="game-fill board" aria-label="ティア表" hidden></section>
+  <section id="deck" class="game-footer deck" aria-label="現在の操作" hidden>
     <div class="deck-top" id="deck-label"></div>
     <div id="current" class="current"></div>
     <div id="choices" class="choices" aria-label="Tierを選択"></div>

@@ -1,3 +1,4 @@
+import {historyParticipants} from './history-display.js';
 import {button,el} from './board.js';
 import {ADVANCED_MEMORY_BATTLE,GAMES,MEMORY_BATTLE} from './games.js';
 import {MEMORY_BONUSES,MEMORY_CARDS,MEMORY_CHOICES,MEMORY_TRAP} from './memory-battle-rules.js';
@@ -98,7 +99,7 @@ export function memoryPlayer(player,round) {
   const extra = round.extra?.includes(player.id);
   const score = hp === null ? null : 'HP '+hp;
   const scoreLabel = score === null ? undefined : [score,barrier && 'バリア',extra && '追加めくり'].filter(Boolean).join('・');
-  return {...player,dead,score,scoreLabel,mark:round.actor === player.id ? 'turn' : null,
+  return {...player,dead,score,scoreLabel,mark:!round.finalBoard && round.actor === player.id ? 'turn' : null,
     roles:[...(player.roles ?? []),...(dead ? ['脱落'] : []),...(barrier ? ['🛡'] : []),...(extra ? ['＋1枚'] : [])],
   };
 }
@@ -110,9 +111,43 @@ export function memoryResult(root,{winner,ranking,specialWin}) {
     row.append(el('strong','',rank+'位'),el('span','',id),el('span','','HP '+hp));
     list.append(row);
   }
-  const title = el('h2','memory-winner',specialWin ? winner+'の特殊勝利！' : winner+'の勝ち！');
+  const title = el('h2','memory-winner',winnerText({winner,specialWin}));
   if (specialWin) title.classList.add('memory-special-victory');
   root.append(title,list);
+}
+
+const winnerText = ({winner,specialWin}) => winner+(specialWin ? 'の特殊勝利！' : 'の勝ち！');
+
+function createBoard(size,makeCard) {
+  const stage = el('div','game-stage memory-stage');
+  const board = el('div','memory-board');
+  board.setAttribute('role','group');
+  board.setAttribute('aria-label',size+'×'+size+'の盤面');
+  board.style.setProperty('--memory-size',size);
+  const cards = Array.from({length:size**2},(_,index)=>makeCard(index));
+  board.append(...cards);
+  stage.append(board);
+  return {stage,board,cards};
+}
+
+function paintCard(card,value,index,size,privatePeek = false) {
+  const face = value === null ? 'back' : value === MEMORY_TRAP ? 'trap' : value === 100 ? 'gold' : 'number';
+  card.dataset.face = face;
+  if (face === 'number') card.style.setProperty('--memory-color',CARD_COLORS[value]);
+  else card.style.removeProperty('--memory-color');
+  const name = value === null ? '裏向き' : value === MEMORY_TRAP ? 'トラップ' : String(value);
+  card.textContent = value === null ? '' : value === MEMORY_TRAP ? '罠' : String(value);
+  card.setAttribute('aria-label',(Math.floor(index/size)+1)+'行'+(index%size+1)+'列・'+name+
+    (privatePeek ? '・自分だけに公開' : ''));
+}
+
+function paintFinalBoard(cards,{size,board,highlight}) {
+  for (const [index,card] of cards.entries()) {
+    card.classList.remove('memory-private','memory-matched','memory-refill','memory-return','memory-swap-first');
+    card.classList.toggle('memory-decisive',highlight.includes(index));
+    paintCard(card,board[index],index,size);
+    if (highlight.includes(index)) card.setAttribute('aria-label',card.getAttribute('aria-label')+'・決着カード');
+  }
 }
 
 export function memoryHistory(root,record) {
@@ -121,7 +156,19 @@ export function memoryHistory(root,record) {
     if (key === 'trapDamage' && !record.settings.traps && record.gameId !== ADVANCED_MEMORY_BATTLE) continue;
     settings.append(el('dt','',title),el('dd','',format(key,record.settings[key])));
   }
-  memoryResult(root,record);
+  if (record.finalBoard) {
+    const {finalBoard} = record;
+    const {stage,cards} = createBoard(finalBoard.size,()=>{
+      const card = el('div','memory-card');
+      card.setAttribute('role','img');
+      return card;
+    });
+    stage.classList.add('memory-history-stage');
+    paintFinalBoard(cards,finalBoard);
+    const title = el('h2','memory-winner',winnerText(finalBoard));
+    if (finalBoard.specialWin) title.classList.add('memory-special-winner');
+    root.append(title,stage);
+  } else memoryResult(root,record);
   root.append(settings);
 }
 
@@ -129,47 +176,45 @@ export function memoryBattleUI() {
   let area,match,controller,update;
   function reset() {
     controller?.abort();
+    area?.remove();
     area = match = controller = update = null;
   }
-  function render(root,s,send,serverNow) {
+  function render(root,s,send,serverNow,partyActions) {
     if (match !== s.round.id || area?.parentElement !== root) {
       reset();
       match = s.round.id;
       controller = new AbortController();
-      area = el('section','memory-play');
+      area = el('section','game-layout memory-play');
       root.append(area);
       const game = s.game ?? MEMORY_BATTLE;
       update = mount(area,s.round.settings,GAMES[game].title,send,serverNow,controller.signal,
         game === ADVANCED_MEMORY_BATTLE);
     }
-    update(s.round,s.me,!s.roundPlayers.some(player=>player.id === s.me));
+    update(s,partyActions);
   }
   return {render,reset};
 }
 
 function mount(root,settings,title,send,serverNow,signal,withSound) {
   const timer = timedTurnUI(root,{serverNow,signal,reserveTrack:true,onOpenChange:onTimerOpenChange});
-  const stage = el('div','memory-stage');
-  const board = el('div','memory-board');
-  board.setAttribute('role','group');
-  board.setAttribute('aria-label',settings.size+'×'+settings.size+'の盤面');
-  board.style.setProperty('--memory-size',settings.size);
-  board.style.setProperty('--memory-flip',settings.flipMs+'ms');
-  board.style.setProperty('--memory-deal',settings.dealMs+'ms');
-  const cards = Array.from({length:settings.size**2},(_,index)=>{
+  const {stage,board,cards} = createBoard(settings.size,index=>{
     const card = button('',()=>choose(index),'memory-card');
     card.style.setProperty('--memory-deal-delay',Math.round(index/(settings.size**2)*settings.dealMs*.5)+'ms');
-    board.append(card);
     return card;
   });
+  board.style.setProperty('--memory-flip',settings.flipMs+'ms');
+  board.style.setProperty('--memory-deal',settings.dealMs+'ms');
+  const footer = el('div','game-footer memory-footer');
+  const feedback = el('div','memory-feedback');
   const guide = el('p','memory-guide');
   guide.setAttribute('role','status');
   const damage = el('p','memory-damage');
-  stage.append(board);
-  root.append(stage,guide,damage);
+  feedback.append(guide,damage);
+  footer.append(feedback);
+  root.append(stage,footer);
 
-  let round,me,selected = null,pending = null,soundOnDeadline = false;
-  const canChoose = open=>open && round?.actor === me && pending === null;
+  let round,me,selected = null,pending = null,soundOnDeadline = false,actionKey,actions;
+  const canChoose = open=>open && !round?.finalBoard && round?.actor === me && pending === null;
   const available = index=>round?.board[index] === null && round.bonus?.first !== index;
   const cardFace = (state,index)=>state.peek?.index === index ? state.peek.card : state.board[index];
 
@@ -223,11 +268,17 @@ function mount(root,settings,title,send,serverNow,signal,withSound) {
 
   function paintBoard(next) {
     board.classList.toggle('memory-deal',next.phase === 'deal');
+    if (next.finalBoard) {
+      if (!round?.finalBoard) {
+        if (!round) board.classList.add('memory-static');
+        paintFinalBoard(cards,next.finalBoard);
+      }
+      return;
+    }
     for (const [index,card] of cards.entries()) {
       const value = cardFace(next,index);
       const privatePeek = next.peek?.index === index;
       card.classList.toggle('memory-private',privatePeek);
-      const face = value === null ? 'back' : value === MEMORY_TRAP ? 'trap' : value === 100 ? 'gold' : 'number';
       const matched = next.pair ? next.pair.includes(index) :
         next.phase === 'reveal' && next.effect.kind === 'pair' && value !== null;
       card.classList.toggle('memory-matched',matched);
@@ -238,23 +289,30 @@ function mount(root,settings,title,send,serverNow,signal,withSound) {
         round.effect?.kind === 'pair' || round.board[index] === MEMORY_TRAP);
       card.classList.toggle('memory-refill',Boolean(refilled));
       card.classList.toggle('memory-return',Boolean(returning && !refilled));
-      card.dataset.face = face;
-      if (face === 'number') card.style.setProperty('--memory-color',CARD_COLORS[value]);
-      else card.style.removeProperty('--memory-color');
-      const name = value === null ? '裏向き' : value === MEMORY_TRAP ? 'トラップ' : String(value);
-      card.textContent = value === null ? '' : value === MEMORY_TRAP ? '罠' : String(value);
-      card.setAttribute('aria-label',(Math.floor(index/settings.size)+1)+'行'+(index%settings.size+1)+'列・'+name+
-        (privatePeek ? '・自分だけに公開' : ''));
+      paintCard(card,value,index,settings.size,privatePeek);
     }
   }
 
-  return (next,viewer,watching)=>{
+  return (state,partyActions)=>{
+    const {round:next,me:viewer,playing,host,startProblem} = state;
+    const watching = !state.roundPlayers.some(player=>player.id === viewer);
     if (round?.turn !== next.turn || round?.step !== next.step || me !== viewer) selected = null;
     if (round?.turn !== next.turn || round?.step !== next.step) pending = null;
     paintBoard(next);
     round = next;
     me = viewer;
-    const {effect,phase,actor,hp,bonus} = round;
+    const {effect,phase,actor,hp,bonus,finalBoard} = round;
+    const finished = Boolean(finalBoard && !playing);
+    root.classList.toggle('memory-has-winner',Boolean(finalBoard));
+    root.classList.toggle('memory-special-winner',Boolean(finalBoard?.specialWin));
+    feedback.hidden = finished;
+    const nextActionKey = JSON.stringify([finished,host,viewer,startProblem]);
+    if (actionKey !== nextActionKey) {
+      actionKey = nextActionKey;
+      actions?.remove();
+      actions = finished ? partyActions(state,send) : null;
+      if (actions) footer.append(actions);
+    }
     const own = actor === me;
     const showing = phase === 'reveal';
     const bonusName = bonus && MEMORY_BONUSES[bonus.value].name;
@@ -272,7 +330,7 @@ function mount(root,settings,title,send,serverNow,signal,withSound) {
     if (guide.textContent !== caption) guide.textContent = caption;
     const hit = showing && effect.targets;
     const hitText = hit ? [
-      effect.kind === 'trap' ? (effect.blocked ? 'トラップで手番終了' : actor+'に '+effect.damage+' ダメージ') :
+      effect.kind === 'trap' ? (effect.blocked ? 'トラップで手番終了' : effect.targets[0]+'に '+effect.damage+' ダメージ') :
         '全体に '+effect.damage+' ダメージ',
       ...(effect.blocked ? [effect.blocked.join('・')+'のバリアが防いだ'] : []),
       ...(effect.eliminated.length ? [effect.eliminated.join('・')+'が脱落'] : []),
@@ -280,19 +338,29 @@ function mount(root,settings,title,send,serverNow,signal,withSound) {
     if (damage.textContent !== hitText) damage.textContent = hitText;
     const phaseLabel = ({deal:'配布中',reveal:'結果表示',return:'カードを戻しています'})[phase];
     timer.update(round,{
-      title:phase === 'deal' ? (watching ? '観戦中' : title) :
+      title:finalBoard ? winnerText(finalBoard) : phase === 'deal' ? (watching ? '観戦中' : title) :
         ('手番 '+(next.hand ?? next.turn)+' · '+(own ? 'あなた' : actor)+(watching ? ' · 観戦中' : '')),
-      label:phaseLabel,
+      label:finalBoard ? '' : phaseLabel,
     });
   };
 }
 
-function memoryEffectCaption({actor,effect,peek},own) {
+function memoryEffectCaption({actor,effect,peek,finalBoard},own) {
   if (effect.kind !== 'bonus') {
     return ({pair:'ペア成立！',miss:'ペア不成立',trap:'トラップ発動！'})[effect.kind];
   }
-  if (effect.specialWin) return actor+'の特殊勝利！';
+  if (effect.specialWin) return (finalBoard?.winner ?? actor)+'の特殊勝利！';
   if (effect.value === 100) return '特殊勝利ならず';
   if (effect.value === 10 && own && peek) return '透視 ／ 自分だけに表示中';
   return MEMORY_BONUSES[effect.value].name;
 }
+
+export const memoryHistoryHandler = {
+  list:record=>({topic:record.winner+(record.specialWin?'の特殊勝利':'の勝利')}),
+  detail(body,record,{me}) {
+    const roster = record.finalBoard?.players ?? record.roster;
+    const hp = Object.fromEntries((record.finalBoard?.players ?? record.ranking).map(({id,hp})=>[id,hp]));
+    historyParticipants(body,roster.map(player=>memoryPlayer(player,{hp})),{me});
+    memoryHistory(body,record);
+  },
+};

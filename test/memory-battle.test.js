@@ -181,3 +181,26 @@ test('an unlimited turn preserves the reveal, skips departed players, and skips 
   advanceMemoryBattle(r,r.startsAt+100,new Set(['c']));
   assert.equal(memoryView(r).actor,'d');
 });
+
+test('a decisive trap preserves the original board and highlights only the trap',()=>{
+  for (const size of [4,5,6]) {
+    const ids = Array.from({length:{4:2,5:6,6:10}[size]},(_,index)=>'p'+index);
+    const r = openRound(ids,{size,hp:50,trapDamage:50},[20,MEMORY_TRAP,MEMORY_TRAP]);
+    const expected = [...r.board];
+    for (const id of ids.slice(2)) r.hp[id] = 0;
+    pick(r,ids[0],0);
+    assert.equal(memoryView(r).finalBoard,undefined);
+    pick(r,ids[0],1);
+    const final = memoryView(r).finalBoard;
+    assert.equal(final.winner,ids[1]);
+    assert.equal(final.size,size);
+    assert.deepEqual(final.highlight,[1]);
+    assert.deepEqual(final.board,expected);
+    assert.equal(final.players[0].hp,0);
+    assert.equal(final.players[1].hp,50);
+    assert.throws(()=>pick(r,ids[0],2),{code:'memoryClosed'});
+    settle(r);
+    assert.deepEqual(memoryView(r).finalBoard,final);
+    assert.equal(r.hp[ids[1]],50);
+  }
+});

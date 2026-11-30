@@ -139,3 +139,7 @@ export function fourView(round, id) {
       {own:Object.hasOwn(round.moves,id) ? round.moves[id] : null} : {}),
   };
 }
+
+export function fourHistorySnapshot({outcome,settings,pieces,board},roster) {
+  return {overview:{winner:outcome.winner},details:{settings,roster,pieces,board,line:outcome.line}};
+}

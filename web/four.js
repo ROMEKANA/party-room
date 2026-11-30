@@ -1,3 +1,4 @@
+import {historyParticipants} from './history-display.js';
 import {button,el} from './board.js';
 import {FOUR_CHOICES,FOUR_COLORS} from './four-rules.js';
 import {setting} from './settings.js';
@@ -82,7 +83,7 @@ function makeBoard(size) {
 
 export function fourResult(root,record) {
   const {board,paint} = makeBoard(record.board.length);
-  const stage = el('div','four-stage four-final');
+  const stage = el('div','game-stage four-stage four-final');
   const winner = record.outcome ? record.outcome.winner : record.winner;
   paint(record.board,record.outcome?.line ?? record.line);
   stage.append(board);
@@ -109,7 +110,7 @@ export function fourUI() {
       reset();
       match = s.round.id;
       controller = new AbortController();
-      area = el('section','four-play');
+      area = el('section','game-layout four-play');
       root.append(area);
       update = mount(area,s.round.board.length,send,serverNow,controller.signal);
     }
@@ -128,7 +129,7 @@ function mount(root,size,send,serverNow,signal) {
     },
   });
 
-  const stage = el('div','four-stage');
+  const stage = el('div','game-stage four-stage');
   const columns = el('div','four-columns');
   columns.style.setProperty('--four-size',size);
   const field = makeBoard(size);
@@ -223,3 +224,11 @@ function mount(root,size,send,serverNow,signal) {
     });
   };
 }
+
+export const fourHistoryHandler = {
+  list:record=>({topic:fourResultLabel(record.winner)}),
+  detail(body,record,{me}) {
+    historyParticipants(body,record.roster.map(player=>fourPlayer(player,record.pieces)),{me});
+    fourHistory(body,record);
+  },
+};

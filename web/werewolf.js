@@ -1,3 +1,4 @@
+import {historyCount,historyParticipants} from './history-display.js';
 import {button,el} from './board.js';
 import {setting} from './settings.js';
 import {timedTurnUI} from './timed-turn.js';
@@ -337,14 +338,14 @@ export function werewolfUI() {
     if (scope!==s.scope || !layout?.isConnected) {
       reset();
       scope = s.scope;
-      layout = el('div','wolf-layout');
+      layout = el('div','game-layout wolf-layout');
       nav = el('nav','wolf-nav');
-      body = el('section','wolf-body');
+      body = el('section','game-layout wolf-body');
       timerRoot = el('div','wolf-timer');
       announce = el('div','wolf-night-notice');
       announce.setAttribute('role','dialog');
       announce.setAttribute('aria-label','夜の開始');
-      footer = el('div','wolf-footer');
+      footer = el('div','game-footer wolf-footer');
       layout.append(timerRoot,nav,body,footer,announce);
       root.replaceChildren(layout);
       tab = 0;
@@ -396,3 +397,11 @@ export function werewolfUI() {
 
   return {render,reset};
 }
+
+export const wolfHistoryHandler = {
+  list:record=>({topic:WOLF_TEAMS[record.winner]+'の勝利',meta:`${historyCount(record)} ／ ${record.day}日間`}),
+  detail(body,record,{me}) {
+    historyParticipants(body,record.roster.map(player=>wolfPlayer(player,{...record,phase:'result'})),{me});
+    wolfHistory(body,record);
+  },
+};

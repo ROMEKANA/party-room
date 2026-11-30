@@ -335,3 +335,7 @@ export function werewolfView(r,id) {
       .map(({id,when,text,owner})=>({id,when,text,private:owner!==null})),
   };
 }
+
+export function wolfHistorySnapshot({winner,day,settings,composition,roles,dead,scores},roster) {
+  return {overview:{winner,day},details:{roster,settings,composition,roles,dead,scores}};
+}

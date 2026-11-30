@@ -86,7 +86,7 @@ export function numberClashUI() {
     if (board?.parentElement !== root || board.dataset.match !== r.id) {
       reset();
       controller = new AbortController();
-      board = el('section','number-board');
+      board = el('section','game-fill number-board');
       board.dataset.match = r.id;
       root.append(board);
       update = mountNumberBoard(board,controller.signal,send,serverNow);
@@ -106,7 +106,7 @@ function mountNumberBoard(root,signal,send,serverNow) {
   const lower = el('section','number-lower');
   const content = el('div','number-phase');
   const peek = el('div','number-grid number-peek');
-  const footer = el('div','number-footer');
+  const footer = el('div','game-footer number-footer');
   const hold = button('残りの得点カード',null,'control number-hold');
   const status = el('p','number-status');
   status.setAttribute('aria-live','polite');
@@ -220,3 +220,8 @@ function mountNumberBoard(root,signal,send,serverNow) {
 
   return update;
 }
+
+export const numberHistoryHandler = {
+  list:()=>({showGame:false}),
+  detail:numberHistory,
+};
