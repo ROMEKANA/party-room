@@ -1,10 +1,14 @@
-import {ACTIONS,BATTLE_CHOICES,BOSS_STATS,actionCost,actionTargets,areEnemies,attackDamage,canUseAction,energyLimit} from '../web/battle-rules.js';
-import {JOBS,JOB_BATTLE_FIXED,JOB_CANDIDATE_COUNT} from '../web/battle-jobs.js';
+import {ACTIONS,BATTLE_CHOICES,BOSS_STATS,actionCost,actionTargets,areEnemies,attackDamage,availableActions,canUseAction,energyLimit} from '../web/battle-rules.js';
+import {FAMILIAR,JOBS,JOB_BATTLE_FIXED,JOB_CANDIDATE_COUNT,NEW_BATTLE_JOBS_VERSION} from '../web/battle-jobs.js';
 import {shuffle} from './draw.js';
 import {requireGame} from './room.js';
 import {acceptsTimedMove,advanceTimedSelection,allTimedPlayersReady,beginTimedTurn,recordTimedMove,turnGrace} from './timed-turn.js';
 
-const pass = () => ({kind:'charge',target:null});
+function fallbackMove(round,player) {
+  const kind = player.job !== 'magicKnight' ? 'charge' :
+    canUseAction(round,player,'chargeGuard') ? 'chargeGuard' : 'wait';
+  return {kind,target:null};
+}
 
 export function battleStartProblem(settings, players) {
   const count = players.length;
@@ -50,6 +54,7 @@ export function startBattle(ids, settings, teams, now, withJobs = false, timing)
   };
   if (withJobs) {
     match.withJobs = true;
+    match.jobRulesVersion = NEW_BATTLE_JOBS_VERSION;
     match.phase = 'jobs';
     match.moves = {};
     match.jobDraft = ids.map(() => ({candidates:shuffle(Object.keys(JOBS)).slice(0,JOB_CANDIDATE_COUNT),chosen:null}));
@@ -102,11 +107,16 @@ export function advanceBattle(round, now, departed) {
     if (now >= round.reviewUntil) nextTurn(round,now);
     return;
   }
-  const allReady = () => allTimedPlayersReady(round,departed,round.players.filter(p=>p.hp > 0).map(p=>p.id));
+  const allReady = () => allTimedPlayersReady(round,departed,round.players.filter(player=>
+    player.hp > 0 && (player.job !== 'magicKnight' ||
+      availableActions(round,player).some(kind=>canUseAction(round,player,kind)))).map(p=>p.id));
   if (!advanceTimedSelection(round,now,allReady)) return;
   const resolved = resolveBattleTurn(round);
   round.players = resolved.players;
-  round.previous = {turn:round.turn,actions:resolved.actions};
+  if (resolved.familiars.length) round.familiars = resolved.familiars;
+  else delete round.familiars;
+  round.previous = {turn:round.turn,actions:resolved.actions,
+    ...(resolved.familiarResults.length ? {familiars:resolved.familiarResults} : {})};
   round.outcome = resolved.outcome;
   round.moves = {};
   round.phase = round.outcome ? 'result' : 'review';
@@ -117,17 +127,20 @@ export function advanceBattle(round, now, departed) {
 export function resolveBattleTurn(round) {
   const living = round.players.filter(player => player.hp > 0);
   const moves = new Map(living.map(player => [
-    player.id, validatedMove(round,player,Object.hasOwn(round.moves,player.id) ? round.moves[player.id] : null) ?? pass(),
+    player.id, validatedMove(round,player,Object.hasOwn(round.moves,player.id) ? round.moves[player.id] : null) ??
+      fallbackMove(round,player),
   ]));
   const guards = new Set();
   const covers = new Set();
   const gifts = new Map();
-  const sweeps = living.filter(player => moves.get(player.id).kind === 'sweep');
-  const canceled = sweeps.some(one => sweeps.some(other => areEnemies(one,other)));
+  const roster = new Map(round.players.map(player=>[player.id,player]));
+  const byId = new Map(living.map(player=>[player.id,player]));
+  const dueFamiliars = (round.familiars ?? []).filter(familiar=>familiar.turn <= round.turn);
+  const canFamiliarAttack = ({owner,target}) => byId.has(target) && areEnemies(roster.get(owner),byId.get(target));
   const outgoing = new Map();
   for (const player of living) {
     const {kind,target} = moves.get(player.id);
-    if (kind === 'guard') guards.add(player.id);
+    if (ACTIONS[kind].guard) guards.add(player.id);
     if (kind === 'cover') covers.add(target);
     if (kind === 'give') gifts.set(target,(gifts.get(target) ?? 0)+1);
     if (kind === 'strike' || kind === 'pierce') outgoing.set(player.id,[target]);
@@ -137,10 +150,9 @@ export function resolveBattleTurn(round) {
   const hits = new Map();
   const effects = new Map();
   const guardSuccess = new Set();
-  const byId = new Map(living.map(player => [player.id,player]));
-  const addHit = (target,source,damage,kind) => {
+  const addHit = (target,source,damage,kind,effect) => {
     const list = hits.get(target) ?? [];
-    list.push({source,damage,kind});
+    list.push({source,damage,kind,effect});
     hits.set(target,list);
   };
   const addEffect = (source,effect) => {
@@ -148,34 +160,63 @@ export function resolveBattleTurn(round) {
     list.push(effect);
     effects.set(source,list);
   };
+  const threatened = new Set(dueFamiliars.filter(canFamiliarAttack).map(familiar=>familiar.target));
+  for (const [source,targets] of outgoing) {
+    if (byId.get(source).job !== 'magicKnight') {
+      for (const target of targets) threatened.add(target);
+    }
+  }
+  for (const [source,targets] of outgoing) {
+    if (byId.get(source).job === 'magicKnight' && threatened.has(source)) {
+      outgoing.delete(source);
+      for (const target of targets) addEffect(source,{target,result:'interrupted'});
+    }
+  }
+  const sweeps = living.filter(player=>outgoing.has(player.id) && moves.get(player.id).kind === 'sweep');
+  const magicKnightPair = (a,b) => a.job === 'magicKnight' && b.job === 'magicKnight';
+  const canceled = sweeps.some(one=>sweeps.some(other=>areEnemies(one,other) && !magicKnightPair(one,other)));
+
+  function resolveAttack(source,target,kind,cancel) {
+    if (cancel) return {target,result:'cancel'};
+    if (guards.has(target) && kind !== 'pierce') {
+      guardSuccess.add(target);
+      return {target,result:'block'};
+    }
+    if (covers.has(target)) return {target,result:'block'};
+    if (kind !== 'sweep' && moves.get(target).kind === 'counter') {
+      if (kind === 'familiar') addEffect(target,{result:'counterFamiliar'});
+      else addHit(source,target,JOBS[byId.get(target).job].counterDamage,'counter');
+      return {target,result:'countered'};
+    }
+    const amount = kind === 'familiar' ? FAMILIAR.damage : attackDamage(byId.get(source),kind);
+    const effect = {target,result:'hit',amount};
+    addHit(target,source,amount,kind,effect);
+    return effect;
+  }
+
   for (const [source,targets] of outgoing) {
     const {kind} = moves.get(source);
     for (const target of targets) {
-      let result;
-      let amount;
-      if (canceled || outgoing.get(target)?.includes(source)) result = 'cancel';
-      else if (guards.has(target) && kind !== 'pierce') {
-        guardSuccess.add(target);
-        result = 'block';
-      } else if (covers.has(target)) result = 'block';
-      else if (kind !== 'sweep' && moves.get(target).kind === 'counter') {
-        result = 'countered';
-        const damage = JOBS[byId.get(target).job].counterDamage;
-        addHit(source,target,damage,'counter');
-      } else {
-        result = 'hit';
-        amount = attackDamage(byId.get(source),kind);
-        addHit(target,source,amount,kind);
-      }
-      addEffect(source,{target,result,...(amount !== undefined ? {amount} : {})});
+      const reciprocal = outgoing.get(target)?.includes(source);
+      const cancel = canceled || (reciprocal && !magicKnightPair(byId.get(source),byId.get(target)));
+      addEffect(source,resolveAttack(source,target,kind,cancel));
     }
   }
+  const familiarResults = dueFamiliars.map(familiar=>{
+    const {owner,target} = familiar;
+    if (!canFamiliarAttack(familiar)) return {owner,target,result:'miss'};
+    const targetSweeps = outgoing.has(target) && moves.get(target).kind === 'sweep';
+    const effect = resolveAttack(owner,target,'familiar',canceled || targetSweeps);
+    // Keep this exact object for the public result so the hit cap can update it.
+    return Object.assign(effect,{owner});
+  });
 
   const order = (a,b) => a < b ? -1 : a > b ? 1 : 0;
   const hitCap = round.settings.hitCap ?? Infinity;
   const damage = new Map();
   for (const [target,list] of hits) {
-    list.sort((a,b) => b.damage-a.damage || order(a.source,b.source));
+    list.sort((a,b) => b.damage-a.damage || order(a.source,b.source) ||
+      Number(a.kind === 'familiar')-Number(b.kind === 'familiar'));
     let total = 0;
     for (const [index,hit] of list.entries()) {
       const applied = index < hitCap;
@@ -183,14 +224,15 @@ export function resolveBattleTurn(round) {
       if (hit.kind === 'counter') {
         addEffect(hit.source,{target,result:'counter',amount:applied ? hit.damage : 0});
       } else if (!applied) {
-        const effect = effects.get(hit.source).find(entry=>entry.target === target);
-        Object.assign(effect,{result:'capped',amount:0});
+        Object.assign(hit.effect,{result:'capped',amount:0});
       }
     }
     damage.set(target,total);
   }
 
   const heals = new Map();
+  const healingMoves = [];
+  const familiars = (round.familiars ?? []).filter(familiar=>familiar.turn > round.turn);
   const curses = new Set();
   const remaining = new Map();
   const gains = new Map();
@@ -200,12 +242,20 @@ export function resolveBattleTurn(round) {
     const job = JOBS[player.job];
     const cap = energyLimit(round.settings,player);
     remaining.set(player.id,Math.min(cap,player.energy)-actionCost(player,kind));
-    const charge = kind === 'charge' ? (job?.charge ?? (player.team === 'boss' ? BOSS_STATS.charge : 1)) : 0;
+    const charge = kind === 'chargeGuard' ? ACTIONS.chargeGuard.charge :
+      kind === 'charge' ? (job?.charge ?? (player.team === 'boss' ? BOSS_STATS.charge : 1)) : 0;
     const guardGain = guardSuccess.has(player.id) ? job?.guardEnergy ?? 0 : 0;
     gains.set(player.id,charge+guardGain+(gifts.get(player.id) ?? 0));
     if (guardGain) addEffect(player.id,{target:player.id,result:'guardEnergy',amount:Math.min(guardGain,cap-player.energy)});
     if (kind === 'heal') {
-      heals.set(target,(heals.get(target) ?? 0)+job.healing);
+      healingMoves.push({id:player.id,target,amount:job.healing});
+    }
+    if (kind === 'strike' && job?.drainHealing && effects.get(player.id)?.some(effect=>effect.result === 'hit')) {
+      healingMoves.push({id:player.id,target:player.id,amount:job.drainHealing});
+    }
+    if (kind === 'summon') {
+      familiars.push({owner:player.id,target,turn:round.turn+1});
+      addEffect(player.id,{result:'summoned'});
     }
     if (kind === 'curse') {
       curses.add(target);
@@ -227,20 +277,13 @@ export function resolveBattleTurn(round) {
       stolen.set(source,amount);
       addEffect(source,{target,result:'steal',amount});
     }
-    // Report only the healing that contributes to the resolved HP, in stable order.
-    const effectiveHealing = new Map();
-    for (const [id,amount] of heals) {
-      const player = byId.get(id);
-      const afterDamage = player.hp-(damage.get(id) ?? 0);
-      const hp = Math.max(0,Math.min(player.maxHp,afterDamage+amount));
-      effectiveHealing.set(id,hp-Math.max(0,afterDamage));
-    }
-    for (const source of [...byId.keys()].sort(order)) {
-      const {kind,target} = moves.get(source);
-      if (kind !== 'heal') continue;
-      const amount = Math.min(JOBS[byId.get(source).job].healing,effectiveHealing.get(target));
-      effectiveHealing.set(target,effectiveHealing.get(target)-amount);
-      addEffect(source,{target,result:'heal',amount});
+    for (const {id,target,amount} of healingMoves.sort((a,b)=>order(a.id,b.id))) {
+      const player = byId.get(target);
+      const afterDamage = player.hp-(damage.get(target) ?? 0);
+      const alreadyHealed = heals.get(target) ?? 0;
+      const applied = afterDamage > 0 ? Math.min(amount,Math.max(0,player.maxHp-afterDamage-alreadyHealed)) : 0;
+      heals.set(target,alreadyHealed+applied);
+      addEffect(id,{target,result:'heal',amount:applied});
     }
   }
 
@@ -254,15 +297,16 @@ export function resolveBattleTurn(round) {
     const energy = Math.min(energyLimit(round.settings,player),
       remaining.get(player.id)+gains.get(player.id)+(stolen.get(player.id) ?? 0));
     const defense = action.defense ? player.defense+1 : 0;
-    outcomes.set(player.id,{...move,effects:effects.get(player.id) ?? [],
+    outcomes.set(player.id,{...move,target:move.kind === 'summon' ? null : move.target,effects:effects.get(player.id) ?? [],
       hpDelta:hp-player.hp,energyDelta:energy-player.energy,eliminated:hp === 0});
     return {...player,hp,energy,defense,...(round.withJobs ? {cursed:curses.has(player.id)} : {})};
   });
   const survivors = players.filter(player => player.hp > 0);
   const sides = new Set(survivors.map(player => player.team ?? player.id));
   const outcome = sides.size === 0 ? {draw:true} :
-    sides.size === 1 ? {draw:false,winner:survivors[0].team === null ? survivors[0].id : null,team:survivors[0].team} : null;
-  return {players,actions:Object.fromEntries(outcomes),outcome};
+    sides.size === 1 && !familiars.length ?
+      {draw:false,winner:survivors[0].team === null ? survivors[0].id : null,team:survivors[0].team} : null;
+  return {players,actions:Object.fromEntries(outcomes),outcome,familiars:outcome ? [] : familiars,familiarResults};
 }
 
 export function battleView(round, id, roster = []) {
@@ -271,6 +315,8 @@ export function battleView(round, id, roster = []) {
   return {
     id:match,version,turn,phase,settings,boss,previous,outcome,startsAt,endsAt,reviewUntil,
     ...(round.withJobs ? {withJobs:true} : {}),
+    ...(round.familiars?.length ? {familiars:round.familiars.map(({owner,target})=>
+      owner === id ? {owner,target} : {owner})} : {}),
     ...(phase === 'jobs' ? {
       jobDraft:round.jobDraft[round.ids.indexOf(id)] ?? null,
       jobsReady:round.jobDraft.filter(entry=>entry.chosen !== null).length,

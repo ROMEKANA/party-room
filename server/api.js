@@ -26,10 +26,10 @@ const json = (value,status = 200) => Response.json(value,{status,headers:{'Cache
 export async function api(request, db, now = Date.now()) {
   const {pathname:path,searchParams} = new URL(request.url);
   const clientVersion = request.headers.get('X-App-Version');
-  const unsupported = game => (game === ADVANCED_MEMORY_BATTLE && (!clientVersion || newerVersion('9.0.0',clientVersion))) ||
+  const unsupported = (game,jobRulesVersion = '5.0.0') => (game === ADVANCED_MEMORY_BATTLE && (!clientVersion || newerVersion('9.0.0',clientVersion))) ||
     (game === MEMORY_BATTLE && (!clientVersion || newerVersion('8.0.0',clientVersion))) ||
     (game === WEREWOLF && (!clientVersion || newerVersion('7.0.0',clientVersion))) ||
-    (game === JOB_BATTLE && (!clientVersion || newerVersion('5.0.0',clientVersion))) ||
+    (game === JOB_BATTLE && (!clientVersion || newerVersion(jobRulesVersion,clientVersion))) ||
     (game === BATTLE && clientVersion && newerVersion('3.0.0',clientVersion)) ||
     (game === NUMBER_CLASH && (!clientVersion || newerVersion('5.0.0',clientVersion))) ||
     (game === FOUR && (!clientVersion || newerVersion('5.2.0',clientVersion)));
@@ -70,7 +70,7 @@ export async function api(request, db, now = Date.now()) {
       if (isAction) {
         requireGame(typeof a.id === 'string' && /^[a-f0-9-]{36}$/i.test(a.id),'操作IDが無効です。',400);
         if (!p.last.includes(a.id)) {
-          if (unsupported(s.game)) {
+          if (unsupported(s.game,s.round?.jobRulesVersion)) {
             return {error:new GameError('アプリを更新してください。',409,'updateRequired')};
           }
           const resetHistory = a.type === 'resetHistory' || a.type === 'resetWolfHistory';
@@ -111,8 +111,8 @@ export async function api(request, db, now = Date.now()) {
       const record = await readHistory(db,now,history[1] ?? null,state.common.historyMinutes,
         game === 'all' ? null : game ?? state.game);
       if (!record) return json({error:'この履歴は削除されたか、表示期限が過ぎました。',code:'historyExpired'},404);
-      if (!history[1]) return json({at:now,record:record.filter(item=>!unsupported(item.gameId))});
-      if (unsupported(record.gameId)) return json({error:'アプリを更新してください。',code:'updateRequired'},409);
+      if (!history[1]) return json({at:now,record:record.filter(item=>!unsupported(item.gameId,item.jobRulesVersion))});
+      if (unsupported(record.gameId,record.jobRulesVersion)) return json({error:'アプリを更新してください。',code:'updateRequired'},409);
       return json({at:now,record});
     }
     if (a?.type === 'leave') return json({ok:true});
@@ -142,7 +142,7 @@ function onlineMask(state,now) {
 }
 function reply({state,revision},id,now,unsupported,extra={}) {
   const view = visible(state,id,now);
-  if (unsupported(view.game)) {
+  if (unsupported(view.game,state.round?.jobRulesVersion)) {
     Object.assign(view,{game:null,round:null,playing:false});
     delete view.battle;
     if (view.numberSettings || view.fourSettings || view.wolfSettings || view.memorySettings) delete view.roundPlayers;

@@ -37,7 +37,8 @@ export function snapshot(s, now) {
     return {summary,detail:{...summary,board,roster}};
   }
   if (isBattle(s.game)) {
-    const summary = {...header,mode:r.settings.mode,turn:r.turn,outcome:r.outcome};
+    const summary = {...header,mode:r.settings.mode,turn:r.turn,outcome:r.outcome,
+      ...(r.jobRulesVersion ? {jobRulesVersion:r.jobRulesVersion} : {})};
     const {settings,players,boss,previous} = battleView(r,null);
     return {summary,detail:{...summary,settings,players,boss,previous,roster}};
   }

@@ -1337,16 +1337,18 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(tier.map(entry=>entry.version),[avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
   assert.deepEqual(circle.map(entry=>entry.version),[avatarRelease,'2.0.2','2.0.0']);
   assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),['6.1.1','6.1.0',avatarRelease,'3.0.0']);
-  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),['6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
+  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[VERSION,'6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
   assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),['6.1.1',avatarRelease,'5.0.0']);
   assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),['6.1.1','6.0.0']);
   assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),['7.0.0']);
   assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),['8.0.0']);
   assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),['9.0.0']);
-  assert.deepEqual(all.slice(0,14).map(entry=>entry.version),
-    [VERSION,'9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.equal(all[0].title,'ゲーム一覧の見切れを修正');
-  assert.ok(all[0].changes.every(change=>change.gameIds.length===0));
+  assert.deepEqual(all.slice(0,15).map(entry=>entry.version),
+    [VERSION,'9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.equal(all[0].title,'「真・名前の知らないあのゲーム」に3職業を追加');
+  assert.ok(all[0].changes.every(change=>change.gameIds.length===1 && change.gameIds[0]===JOB_BATTLE));
+  assert.equal(byVersion['9.0.1'].title,'ゲーム一覧の見切れを修正');
+  assert.ok(byVersion['9.0.1'].changes.every(change=>change.gameIds.length===0));
   assert.equal(byVersion['9.0.0'].title,'「真・バトル神経衰弱」を追加');
   assert.equal(byVersion['8.0.0'].title,'「バトル神経衰弱」を追加');
   assert.equal(byVersion['7.0.0'].title,'「人狼ゲーム」を追加');
@@ -1590,14 +1592,14 @@ test('job battle persists private drafts through reconnect, resolves concurrent 
   assert.equal((await host.get()).status,401);
   assert.deepEqual((await resumed.state()).round.jobDraft,draft);
   const guestRound=(await guest.state()).round;
-  const guestJob=guestRound.jobDraft.candidates[0];
+  const guestJob=guestRound.jobDraft.candidates.find(job=>job !== 'magicKnight');
   assert.equal((await guest.send('battleJob',{job:guestJob})).status,200);
-  assert.equal((await guest.send('battleJob',{job:guestRound.jobDraft.candidates[1]})).status,409);
+  assert.equal((await guest.send('battleJob',{job:guestRound.jobDraft.candidates.find(job=>job !== guestJob)})).status,409);
   let waiting=(await resumed.state()).round;
   assert.equal(waiting.jobsReady,1);
   assert.ok(waiting.players.every(p=>p.job === undefined));
   assert.deepEqual(waiting.jobDraft,draft);
-  const hostJob=draft.candidates[0];
+  const hostJob=draft.candidates.find(job=>job !== 'magicKnight');
   assert.equal((await resumed.send('battleJob',{job:hostJob},started.state.round)).status,200);
   let r=(await resumed.state()).round;
   assert.equal(r.id,started.state.round.id);
@@ -1636,6 +1638,76 @@ test('job battle persists private drafts through reconnect, resolves concurrent 
   ]);
   assert.deepEqual(simultaneous.map(response=>response.status),[200,200]);
   assert.equal((await resumed.state()).round.turn,1);
+});
+
+test('job battle keeps summon targets private through action replies and reconnect, then publishes the posthumous hit',async()=>{
+  const h = harness();
+  const summoner = await h.join('Summoner');
+  const opponent = await h.join('Opponent');
+  await summoner.send('browse',{choice:JOB_BATTLE});
+  await summoner.send('choose',{choice:JOB_BATTLE});
+  await summoner.send('settings',{settings:{seconds:null}});
+  assert.equal((await summoner.send('start')).status,200);
+  const watcher = await h.join('Watcher');
+  const fixture = h.raw();
+  fixture.round.jobDraft[0].candidates = ['summoner','cleric','vampire'];
+  fixture.round.jobDraft[1].candidates = ['warrior','cleric','magicKnight'];
+  const save = state=>h.sqlite.prepare('UPDATE room SET state=? WHERE id=1').run(JSON.stringify(state));
+  save(fixture);
+  const oldClient = {'X-App-Version':'9.0.1'};
+  assert.equal((await h.req('state',null,watcher.token,oldClient)).state.round,null);
+  assert.equal((await summoner.send('battleJob',{job:'summoner'})).status,200);
+  assert.equal((await opponent.send('battleJob',{job:'warrior'})).status,200);
+
+  const prepared = h.raw();
+  prepared.round.players.forEach(p=>Object.assign(p,{hp:1,energy:1}));
+  save(prepared);
+  h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  const move = (session,turn,kind,target) => session.send('battleMove',{turn,sequence:1,kind,target});
+  assert.equal((await move(watcher,1,'summon','Opponent')).status,403);
+  const submission = await move(summoner,1,'summon','Opponent');
+  assert.equal(submission.status,200);
+  assert.equal(submission.state.round.ownMove.target,'Opponent');
+  assert.equal((await opponent.state()).round.ownMove,null);
+  assert.equal((await watcher.state()).round.familiars,undefined);
+  assert.equal((await move(opponent,1,'strike','Summoner')).status,200);
+  h.advance(TURN_GRACE_DEFAULTS.graceMs);
+  const publicReview = (await watcher.state()).round;
+  assert.equal(publicReview.phase,'review');
+  assert.equal(publicReview.outcome,null);
+  assert.deepEqual(publicReview.familiars,[{owner:'Summoner'}]);
+  assert.deepEqual(publicReview.previous.actions.Summoner.effects,[{result:'summoned'}]);
+  assert.equal(publicReview.previous.actions.Summoner.target,null);
+  assert.equal(publicReview.previous.familiars,undefined);
+  assert.deepEqual((await opponent.state()).round.familiars,publicReview.familiars);
+  assert.equal((await watcher.history()).record.length,0);
+  const returned = await h.join('Summoner');
+  const privateRound = (await returned.state()).round;
+  assert.deepEqual(privateRound.familiars,[{owner:'Summoner',target:'Opponent'}]);
+  assert.equal(privateRound.players.find(p=>p.id==='Summoner').hp,0);
+  assert.equal((await summoner.get()).status,401);
+
+  h.advance(publicReview.settings.resultMs);
+  const next = (await watcher.state()).round;
+  assert.equal(next.turn,2);
+  h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  assert.equal((await move(returned,2,'summon','Opponent')).status,403);
+  assert.equal((await move(opponent,2,'charge')).state.round.phase,'closing');
+  h.advance(TURN_GRACE_DEFAULTS.graceMs);
+  const final = (await watcher.state()).round;
+  assert.equal(final.phase,'result');
+  assert.deepEqual(final.outcome,{draw:true});
+  assert.equal(final.familiars,undefined);
+  assert.deepEqual(final.previous.familiars,[{owner:'Summoner',target:'Opponent',result:'hit',amount:1}]);
+  assert.equal((await watcher.history()).record.length,1);
+  const {record} = await watcher.history(final.id);
+  assert.equal(record.players.length,2);
+  assert.deepEqual(record.previous,final.previous);
+  assert.equal((await h.req('history/'+final.id,null,watcher.token,oldClient)).code,'updateRequired');
+  const saved = h.raw();
+  delete saved.round.jobRulesVersion;
+  save(saved);
+  assert.equal((await h.req('state',null,watcher.token,oldClient)).state.round.id,final.id);
 });
 
 test('Number Clash uses private, ordered selections, early lock, timeout grace and reconnect',async()=>{

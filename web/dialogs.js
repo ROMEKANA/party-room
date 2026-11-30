@@ -155,6 +155,7 @@ export function dialogs(getState,send,loadHistory) {
       kind==='settings'?[s?.settings,s?.host,r?.phase,tab===1?s?.players.map(p=>[p.id,p.left]):null,
         s?.battle,s?.numberSettings,s?.fourSettings,s?.wolfSettings,s?.memorySettings,isBattle(s?.game) || s?.game===FOUR ? s.players : null]:null,
       ['menu','playerManagement'].includes(kind)?[s?.host,s?.players.map(p=>[p.id,p.online,p.spectator,p.avatarId]),r?.phase]:null,
+      kind==='battleJobDetail'?r?.familiars:null,
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
       kind==='commonSettings'?[s?.common,s?.host,s?.playing]:null]);
     if (!force && key===lastKey) return;
@@ -422,7 +423,8 @@ export function dialogs(getState,send,loadHistory) {
       text('親の口頭回答を聞いてから判定してください。');
       actions(button('不正解',()=>done('judge',{win:false})),button('正解',()=>done('judge',{win:true}),'primary'));
     } else if (kind==='battleJobDetail') {
-      jobDetails(body,active.data.player,active.data.action);
+      const {player,action,familiarResult} = active.data;
+      jobDetails(body,player,action,r?.familiars?.find(entry=>entry.owner === player.id),familiarResult);
     } else if (kind==='settings' && s.game===WEREWOLF) {
       body.append(wolfTabs(['基本','詳細'],tab,index=>{tab=index;render(true);}));
       if (tab===1) wolfDetails(body,s,act,open);

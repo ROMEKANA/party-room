@@ -82,7 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'ゲーム一覧の見切れを修正',changes:[
+  {version:VERSION,title:'「真・名前の知らないあのゲーム」に3職業を追加',changes:[
+    {description:'防御しながらエネルギーを得る魔法騎士、次のターンに使い魔が攻撃する召喚士、単体攻撃でHPを回復する吸血鬼が加わり、全13職業になりました。',gameIds:[JOB_BATTLE]},
+    {description:'僧侶と吸血鬼のHP回復は、そのターンのダメージを受けた後に生き残った場合に適用されます。',gameIds:[JOB_BATTLE]},
+  ]},
+  {version:'9.0.1',title:'ゲーム一覧の見切れを修正',changes:[
     {description:'ゲーム一覧とロビーの「ゲームルール」の一覧で、枠内を縦にスクロールして最後のゲームまで見られるようにしました。',gameIds:[]},
   ]},
   {version:'9.0.0',title:'「真・バトル神経衰弱」を追加',changes:[

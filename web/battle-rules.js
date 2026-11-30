@@ -19,7 +19,7 @@ export const BATTLE_DEFAULTS = {
 export const BOSS_STATS = {hpMultiplier:3,charge:2,strikeDamage:2,sweepCost:1};
 export const ACTIONS = {
   charge:{name:'溜める', icon:'⚡', cost:0},
-  guard:{name:'ガード', icon:'🛡', cost:0, defense:true},
+  guard:{name:'ガード', icon:'🛡', cost:0, defense:true, guard:true},
   strike:{name:'単体攻撃', icon:'⚔', cost:1, target:'enemy'},
   sweep:{name:'全体攻撃', icon:'💥', cost:3},
   cover:{name:'かばう', icon:'🤝', cost:0, target:'ally', defense:true},
@@ -48,7 +48,7 @@ export function attackDamage(player,kind) {
 }
 
 export function availableActions(round, player) {
-  const keys = ['charge','guard','strike'];
+  const keys = player.job === 'magicKnight' ? ['chargeGuard','strike'] : ['charge','guard','strike'];
   const enemyCount = round.players.filter(other => areEnemies(player,other)).length;
   if (enemyCount > 1 && !JOBS[player.job]?.noSweep &&
     energyLimit(round.settings,player) >= actionCost(player,'sweep')) keys.push('sweep');
@@ -71,7 +71,7 @@ export function actionTargets(round, player, kind) {
 export function canUseAction(round, player, kind) {
   return player.hp > 0 && availableActions(round,player).includes(kind) &&
     Math.min(player.energy,energyLimit(round.settings,player)) >= actionCost(player,kind) &&
-    (kind !== 'guard' || !player.cursed) &&
+    (!ACTIONS[kind].guard || !player.cursed) &&
     (!ACTIONS[kind].defense || round.settings.defenseLimit === null || player.defense < round.settings.defenseLimit) &&
     (!ACTIONS[kind].target || actionTargets(round,player,kind).length > 0);
 }

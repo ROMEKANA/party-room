@@ -5,7 +5,7 @@ import {playerDisplay} from './player-display.js';
 import {ACTIONS,BATTLE_CHOICES,BATTLE_MODES,BOSS_STATS,TEAM_NAMES,actionCost,actionTargets,availableActions,canUseAction} from './battle-rules.js';
 
 import {JOB_BATTLE} from './games.js';
-import {JOBS,JOB_BATTLE_FIXED,JOB_CANDIDATE_COUNT} from './battle-jobs.js';
+import {FAMILIAR,JOBS,JOB_BATTLE_FIXED,JOB_CANDIDATE_COUNT} from './battle-jobs.js';
 
 export const BATTLE_RULES = [
   ['同時ターン制','全員が同時に行動を選びます。全員が選ぶか制限時間になると受付を締め切り、結果をまとめて公開します。未選択のときは溜めるになります。'],
@@ -19,10 +19,13 @@ export const BATTLE_RULES = [
 ];
 
 export const JOB_BATTLE_RULES = [
-  ...BATTLE_RULES.filter(([title])=>title !== 'ボス戦'),
-  ['職業を選ぶ',`全10職業からランダムに配られた${JOB_CANDIDATE_COUNT}候補のうち1つを確定します。全員が確定すると同時に公開されます。基本初期HPと最大HPは${JOB_BATTLE_FIXED.hp}、基本のエネルギー上限は${JOB_BATTLE_FIXED.energy}です。`],
+  ...BATTLE_RULES.filter(([title])=>title !== 'ボス戦').map(([title,copy])=>[title,
+    title === '同時ターン制' ? copy+' 魔法騎士はチャージガードが使えれば自動で使います。使えない場合は行動しません。' : copy]),
+  ['職業を選ぶ',`全${Object.keys(JOBS).length}職業からランダムに配られた${JOB_CANDIDATE_COUNT}候補のうち1つを確定します。全員が確定すると同時に公開されます。基本初期HPと最大HPは${JOB_BATTLE_FIXED.hp}、基本のエネルギー上限は${JOB_BATTLE_FIXED.energy}です。`],
   ...Object.values(JOBS).map(job=>[job.icon+' '+job.name,
     job.description+(job.action ? ' 消費エネルギー '+ACTIONS[job.action].cost+'。' : '')]),
+  ['チャージガード','溜めるとガードを兼ねた魔法騎士の行動です。呪いと連続防御制限が適用され、貫通攻撃を受けます。魔法騎士の攻撃が無効になってもエネルギーは消費します。'],
+  ['使い魔の攻撃','召喚士が脱落しても、待機中の使い魔は次のターンに攻撃します。対象の全体攻撃とは相殺し、ガード・かばう・反撃・被弾上限が適用されます。使い魔の攻撃を処理してから勝敗を判定します。'],
 ];
 
 const basicFields = {
@@ -146,19 +149,30 @@ const jobEffect = effect => ({
   counter:effect.amount ? '単体攻撃を無効・反撃 '+effect.amount+'ダメージ' : '単体攻撃を無効・反撃は被弾上限',
   capped:'被弾上限',heal:effect.amount ? 'HP＋'+effect.amount : 'HP変化なし',
   guardEnergy:effect.amount ? 'ガード成功 ⚡＋'+effect.amount : 'ガード成功',
-  steal:'強奪 ⚡＋'+effect.amount,curse:'次ターンのガード禁止',
+  steal:'強奪 ⚡＋'+effect.amount,curse:'次ターンのガード禁止',interrupted:'攻撃無効',
+  summoned:'使い魔を召喚',counterFamiliar:'使い魔の攻撃を反撃で無効',
+  miss:'空振り',
 })[effect.result];
 
-export function jobDetails(root,player,action) {
+function familiarResultText(event) {
+  return FAMILIAR.name+' → '+event.target+' ／ '+jobEffect(event)+'・消滅';
+}
+
+export function jobDetails(root,player,action,familiar,familiarResult) {
   const job = JOBS[player.job];
   const title = el('strong','',player.id+' ／ '+job.icon+' '+job.name);
   const description = job.description+(job.action ? ' 消費エネルギー '+actionCost(player,job.action)+'。' : '');
   root.append(title,el('p','dialog-copy',description),
     el('p','dialog-copy',`HP ${player.hp}/${player.maxHp} ／ ⚡${player.energy}/${player.maxEnergy}`+
       (player.cursed ? ' ／ 呪い（通常ガード不可）' : '')));
-  if (!action) return;
-  root.append(el('strong','',ACTIONS[action.kind].name));
-  for (const effect of action.effects) root.append(el('p','dialog-copy',effect.target+' ／ '+jobEffect(effect)));
+  if (familiar?.target !== undefined) root.append(el('p','dialog-copy',FAMILIAR.name+'の攻撃対象：'+familiar.target));
+  if (action) {
+    root.append(el('strong','',ACTIONS[action.kind].name));
+    for (const effect of action.effects) {
+      root.append(el('p','dialog-copy',[effect.target,jobEffect(effect)].filter(Boolean).join(' ／ ')));
+    }
+  }
+  if (familiarResult) root.append(el('p','dialog-copy',familiarResultText(familiarResult)));
 }
 
 
@@ -182,6 +196,7 @@ function playerCard(player,s,round,review,animate,onTarget) {
   card.classList.toggle('battle-out',player.hp === 0);
   const last = round.previous?.actions;
   const action = last && Object.hasOwn(last,player.id) ? last[player.id] : null;
+  const fired = review ? round.previous?.familiars?.find(event=>event.owner === player.id) : null;
   const name = el('strong','battle-name',player.id);
   const job = JOBS[player.job];
   const jobDescription = player.maxEnergy === undefined ? legacyJobDescriptions[player.job] ?? job?.description :
@@ -220,7 +235,13 @@ function playerCard(player,s,round,review,animate,onTarget) {
     ].filter(Boolean).join(' · ') : '';
     if (turnAction) {
       card.append(el('span','battle-turn-action',turnAction),el('span','battle-turn-result',result));
-      card.title = [player.id,turnAction,result,...action.effects.map(effect=>effect.target+' '+(job ? jobEffect(effect) : battleEffect(effect)))].filter(Boolean).join(' ／ ');
+      card.title = [player.id,turnAction,result,...action.effects.map(effect=>
+        [effect.target,job ? jobEffect(effect) : battleEffect(effect)].filter(Boolean).join(' '))].filter(Boolean).join(' ／ ');
+    }
+    if (fired) {
+      const text = familiarResultText(fired);
+      card.append(el('span','battle-turn-result',text));
+      card.title = [card.title,text].filter(Boolean).join(' ／ ');
     }
   } else card.title = [player.id,flag].filter(Boolean).join(' ／ ');
   if (job) {
@@ -247,7 +268,19 @@ function battleCards(root,s,round,review,animate,onTarget) {
       for (const player of group.slice(index,index+size)) {
         const card = playerCard(player,s,round,review,animate,onTarget);
         cards.set(player.id,card);
-        row.append(card);
+        const familiar = round.familiars?.find(entry=>entry.owner === player.id);
+        if (familiar) {
+          const slot = el('div','battle-card-slot');
+          const token = el('div','battle-familiar battle-'+(player.team ?? 'solo'));
+          token.append(el('strong','',FAMILIAR.icon+' '+FAMILIAR.name));
+          if (familiar.target !== undefined) {
+            const target = '攻撃対象：'+familiar.target;
+            token.append(el('span','',target));
+            token.title = target;
+          }
+          slot.append(card,token);
+          row.append(slot);
+        } else row.append(card);
       }
       index += size;
       board.append(row);
@@ -321,7 +354,8 @@ export function battleUI() {
         submit(targetKind,target);
       } else if (r.withJobs) {
         const action = review && Object.hasOwn(r.previous.actions,target) ? r.previous.actions[target] : null;
-        openPanel('battleJobDetail',{player:r.players.find(player=>player.id === target),action});
+        const familiarResult = review ? r.previous?.familiars?.find(event=>event.owner === target) : null;
+        openPanel('battleJobDetail',{player:r.players.find(player=>player.id === target),action,familiarResult});
       }
     } : null);
 
@@ -372,7 +406,8 @@ export function battleUI() {
         const pending = [...inFlight].some(sent=>sent > (r.ownMove?.sequence ?? 0));
         const accepted = r.ownMove ? '受付済み '+ACTIONS[r.ownMove.kind].name+(r.ownMove.target ? ' · '+r.ownMove.target : '') : '';
         status.textContent = selected ? ACTIONS[selected].name+'の対象を選択' :
-          pending ? '送信中…' : accepted || (enabled ? '行動を選択' : '対戦状況を同期中');
+          pending ? '送信中…' : accepted || (!enabled ? '対戦状況を同期中' :
+            [...actions.keys()].some(kind=>canUseAction(r,me,kind)) ? '行動を選択' : '選べる行動がありません');
         if (r.withJobs && me.cursed && !selected) status.textContent += ' ／ 呪い：ガード不可';
         status.title = status.textContent;
       }
