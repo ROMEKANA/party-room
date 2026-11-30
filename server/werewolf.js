@@ -1,5 +1,6 @@
 import {requireGame} from './room.js';
 import {shuffle} from './draw.js';
+import {restoreSettings,settingChoice} from './settings.js';
 import {acceptsTimedMove,advanceTimedSelection,beginTimedTurn,turnGrace} from './timed-turn.js';
 import {WOLF_CHOICES,WOLF_DEFAULTS,WOLF_MAX,WOLF_MIN,WOLF_ROLES,WOLF_SWITCHES,WOLF_TEAMS,wolfDay,wolfNight,wolfRoleCount} from '../web/werewolf-rules.js';
 
@@ -8,8 +9,16 @@ const pick = (list,random) => list[Math.floor(random()*list.length)] ?? null;
 const alive = r => r.ids.filter(id=>!r.dead.includes(id));
 const roleOf = (r,id) => id!=null && has(r.roles,id)?WOLF_ROLES[r.roles[id]]:null;
 const black = (r,id) => Boolean(roleOf(r,id)?.black);
-const settingsWithDefaults = stored => ({...WOLF_DEFAULTS,...stored,roles:{...WOLF_DEFAULTS.roles,...stored?.roles}});
-export const wolfSettings = settingsWithDefaults;
+const validSetting = (key,value)=>has(WOLF_SWITCHES,key) ? typeof value === 'boolean' :
+  settingChoice(WOLF_CHOICES,key,value);
+const validRole = (role,count)=>role !== 'citizen' && has(WOLF_ROLES,role) &&
+  Number.isInteger(count) && count >= 0 && count <= WOLF_MAX;
+
+export function wolfSettings(stored) {
+  const settings = restoreSettings(stored,WOLF_DEFAULTS,validSetting);
+  settings.roles = restoreSettings(stored?.roles,WOLF_DEFAULTS.roles,validRole);
+  return settings;
+}
 
 export function updateWolfSettings(stored,patch,participantCount) {
   requireGame(patch && typeof patch === 'object' && !Array.isArray(patch),'設定が無効です。',400);
@@ -19,8 +28,7 @@ export function updateWolfSettings(stored,patch,participantCount) {
       requireGame(value && typeof value === 'object' && !Array.isArray(value),'配役が無効です。',400);
       const roles = {...next.roles};
       for (const [role,count] of Object.entries(value)) {
-        requireGame(role !== 'citizen' && has(WOLF_ROLES,role) && Number.isInteger(count) &&
-          count >= 0 && count <= WOLF_MAX,'役職の人数が範囲外です。',400);
+        requireGame(validRole(role,count),'役職の人数が範囲外です。',400);
         roles[role] = count;
       }
       // A roster that shrank can be corrected a player at a time.
@@ -28,9 +36,7 @@ export function updateWolfSettings(stored,patch,participantCount) {
         '役職人数が参加人数を超えています。');
       next.roles = roles;
     } else {
-      const valid = has(WOLF_SWITCHES,key) ? typeof value === 'boolean' :
-        has(WOLF_CHOICES,key) && WOLF_CHOICES[key].includes(value);
-      requireGame(valid,'設定値が範囲外です。',400);
+      requireGame(validSetting(key,value),'設定値が範囲外です。',400);
       next[key] = value;
     }
   }

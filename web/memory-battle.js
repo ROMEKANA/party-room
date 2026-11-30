@@ -1,6 +1,6 @@
 import {historyParticipants} from './history-display.js';
 import {button,el} from './board.js';
-import {ADVANCED_MEMORY_BATTLE,GAMES,MEMORY_BATTLE} from './games.js';
+import {ADVANCED_MEMORY_BATTLE,GAMES} from './games.js';
 import {MEMORY_BONUSES,MEMORY_CARDS,MEMORY_CHOICES,MEMORY_TRAP} from './memory-battle-rules.js';
 import {setting} from './settings.js';
 import {timedTurnUI} from './timed-turn.js';
@@ -186,16 +186,15 @@ export function memoryBattleUI() {
       controller = new AbortController();
       area = el('section','game-layout memory-play');
       root.append(area);
-      const game = s.game ?? MEMORY_BATTLE;
-      update = mount(area,s.round.settings,GAMES[game].title,send,serverNow,controller.signal,
-        game === ADVANCED_MEMORY_BATTLE);
+      const game = s.game;
+      update = mount(area,s.round.settings,GAMES[game].title,send,serverNow,controller.signal);
     }
     update(s,partyActions);
   }
   return {render,reset};
 }
 
-function mount(root,settings,title,send,serverNow,signal,withSound) {
+function mount(root,settings,title,send,serverNow,signal) {
   const timer = timedTurnUI(root,{serverNow,signal,reserveTrack:true,onOpenChange:onTimerOpenChange});
   const {stage,board,cards} = createBoard(settings.size,index=>{
     const card = button('',()=>choose(index),'memory-card');
@@ -218,12 +217,13 @@ function mount(root,settings,title,send,serverNow,signal,withSound) {
   const available = index=>round?.board[index] === null && round.bonus?.first !== index;
   const cardFace = (state,index)=>state.peek?.index === index ? state.peek.card : state.board[index];
 
-  if (withSound) document.addEventListener('visibilitychange',()=>{
+  const audibleChoice = () => !round.bonus && round.hp[me] > 0;
+  document.addEventListener('visibilitychange',()=>{
     if (document.hidden) soundOnDeadline = false;
   },{signal});
 
   function onTimerOpenChange(open) {
-    if (soundOnDeadline && !open && selected !== null && round.endsAt !== null) {
+    if (soundOnDeadline && audibleChoice() && !open && selected !== null && round.endsAt !== null) {
       const elapsed = serverNow() - round.endsAt;
       if (elapsed >= 0 && elapsed <= FRESH_DEADLINE_MS) playSound('deselect',false);
     }
@@ -246,14 +246,14 @@ function mount(root,settings,title,send,serverNow,signal,withSound) {
     if (selected !== index) {
       selected = index;
       paintSelection(true);
-      if (withSound) {
+      if (audibleChoice()) {
         soundOnDeadline = true;
         playSound('select');
       }
       return;
     }
     const base = round;
-    const confirm = withSound ? prepareSound('confirm') : null;
+    const confirm = audibleChoice() ? prepareSound('confirm') : null;
     pending = base;
     paintSelection(false);
     try {

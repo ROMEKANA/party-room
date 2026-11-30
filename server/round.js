@@ -44,7 +44,6 @@ export function start(s, ids) {
     id:crypto.randomUUID(), phase:'topic', version:0, mode, ids, parent, setter, settings,
     tiers, cards, turn:0, topic:null, candidate:randomTopic(),
     scores:mode === 1 && settings.mode1Scoring ? Object.fromEntries(ids.map(id => [id,0])) : null,
-    ...(mode === 2 ? {attemptLimit:settings.mode2Attempts} : {}),
     lives:mode === 1 ? settings.mode1Lives : mode === 3 ? 1 : null,
     misses:0, history:[], excluded:[], proposal:null, votes:{}, feedback:null, result:null, attempts:0, queue:[],
   };
@@ -55,8 +54,7 @@ export function topicAction(r, id, action) {
     r.candidate = randomTopic(r.candidate);
     r.version++;
   } else {
-    // Old tabs omitted source and only sent word when using free text.
-    const source = action.source ?? (Object.hasOwn(action,'word') ? 'custom' : 'random');
+    const {source} = action;
     requireGame(source === 'random' || source === 'custom', 'お題の選び方が無効です。', 400);
     const topic = source === 'random' ? r.candidate : clean(action.word, 60);
     requireGame(topic, 'お題を1〜60文字で入力してください。', 400);
@@ -98,25 +96,16 @@ export function placeCard(r, card, tier) {
 }
 export function orderedCards(r, peek = false) {
   const order = peek ? 'submissionOrder' : 'position';
-  const cards = r.cards.filter(c => c.word).sort((a,b) => {
-    const byPlacement = (a[order] ?? 0) - (b[order] ?? 0);
-    // For an in-progress round from an older release, keep the former concealed order.
-    if (r.mode === 3 && a[order] == null && b[order] == null) return a.id.localeCompare(b.id);
-    return byPlacement;
-  });
+  const cards = r.cards.filter(c => c.word).sort((a,b)=>(a[order] ?? 0) - (b[order] ?? 0));
   return r.tiers.flatMap(tier => cards.filter(c => (peek ? c.answer : c.placed) === tier));
 }
 export function lifeStatus(r) {
   if (r.mode === 1) return {lives:r.lives,initialLives:r.settings.mode1Lives};
   if (r.mode === 3) return {lives:r.lives,initialLives:1};
   if (r.mode === 4) return {};
-  const initialLives = attemptLimit(r);
+  const initialLives = r.settings.mode2Attempts;
   const failedAttempts = r.attempts - Number(r.feedback?.win === true);
   return {lives:Math.max(0,initialLives - failedAttempts),initialLives};
-}
-export function attemptLimit(r) {
-  // Accuracy rounds created before retries were introduced allowed one submission.
-  return r.attemptLimit ?? (r.settings.mode2Rule === 'accuracy' ? 1 : r.settings.mode2Attempts);
 }
 export const finish = (r, win) => {
   r.result = {win};

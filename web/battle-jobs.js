@@ -1,6 +1,5 @@
 export const JOB_BATTLE_FIXED = {hp:3,maxHp:3,energy:3};
 export const JOB_CANDIDATE_COUNT = 3;
-export const NEW_BATTLE_JOBS_VERSION = '9.1.0';
 export const FAMILIAR = {name:'使い魔',icon:'🦇',damage:1};
 
 export const JOBS = {

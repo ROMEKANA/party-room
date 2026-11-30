@@ -6,7 +6,7 @@ import worker from '../dist/server/index.js';
 import {releaseEntries} from '../web/release-data.js';
 import {VERSION} from '../web/version.js';
 import {PLAYER_AVATARS} from '../web/player-profile.js';
-import {BATTLE,JOB_BATTLE,FOUR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,GAMES} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,FOUR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,GAMES,GAME_IDS} from '../web/games.js';
 import {TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
 import {api} from '../server/api.js';
 import {shuffle} from '../server/draw.js';
@@ -79,7 +79,7 @@ test('Worker artifact serves UI, stores game in database binding and isolates pu
   assert.equal(art.status,200);
   assert.match(await art.text(),/\.advanced-memory-art\{background:radial-gradient/);
   assert.equal((await worker.fetch(new Request(base+'/server/room.js'),{DB:h.db})).status,404);
-  const r=await worker.fetch(new Request(base+'/api/join',{method:'POST',body:'{"name":"Worker"}'}),{DB:h.db});
+  const r=await worker.fetch(new Request(base+'/api/join',{method:'POST',headers:{'X-App-Version':VERSION},body:'{"name":"Worker"}'}),{DB:h.db});
   assert.equal(r.status,200);
   assert.equal(h.raw().host,'Worker');
 });
@@ -174,7 +174,7 @@ test('mode 2 perfect and accuracy through independent HTTP sessions',async()=>{
     const initial = 2;
     const start = (await parent.state()).round;
     assert.deepEqual([start.lives,start.initialLives],[initial,initial]);
-    await setter.send('topic',{word:topic});
+    await setter.send('topic',{source:'custom',word:topic});
     let seq=0;
     for (const child of Object.values(players).filter(p=>p!==parent)) {
       for (let i=0;i<2;i++) {
@@ -247,7 +247,7 @@ test('mode 2 perfect and accuracy through independent HTTP sessions',async()=>{
 test('mode 2 defaults to accuracy and stops after all configured attempts fail',async()=>{
   const {h,host,parent,players,setter,topic} = await round(2,{mode2Attempts:2});
   assert.equal((await host.state()).settings.mode2Rule,'accuracy');
-  await setter.send('topic',{word:topic});
+  await setter.send('topic',{source:'custom',word:topic});
   for (const player of Object.values(players).filter(p=>p!==parent)) {
     for (let i=0;i<2;i++) {
       const {input} = (await player.state()).round;
@@ -273,7 +273,7 @@ test('mode 1 only asks the writer to confirm their turn and accepts one concurre
   for (const mode1ConfirmTurn of [false,true]) {
     const {host,players,setter,topic} = await round(1,{mode1ConfirmTurn});
     assert.equal((await host.state()).settings.mode1ConfirmTurn,mode1ConfirmTurn);
-    await setter.send('topic',{word:topic});
+    await setter.send('topic',{source:'custom',word:topic});
     const writer = players[(await host.state()).round.turn];
     const others = Object.values(players).filter(player=>player!==writer);
     const {input,confirmTurn} = (await writer.state()).round;
@@ -300,7 +300,7 @@ test('mode 3 hides topics and authors until results, with incremental placement 
   const watcher=await h.join('watcher');
   assert.equal((await watcher.state()).players.find(p=>p.id===watcher.name).spectator,true);
   assert.equal(Object.hasOwn((await parent.state()).round,'candidate'),false);
-  await setter.send('topic',{word:topic});
+  await setter.send('topic',{source:'custom',word:topic});
   for (const p of [parent,watcher]) {
     assert.equal(JSON.stringify(await p.state()).includes(topic),false);
   }
@@ -342,7 +342,7 @@ test('mode 3 hides topics and authors until results, with incremental placement 
 
 test('only one competing proposal is committed and stale vote cannot cross candidates',async()=>{
   const {host,players,setter}=await round(1);
-  await setter.send('topic',{word:'テスト'});
+  await setter.send('topic',{source:'custom',word:'テスト'});
   let r=(await host.state()).round;
   const writer=players[r.turn];
   const voters=Object.values(players).filter(p=>p!==writer);
@@ -366,7 +366,7 @@ test('ten players complete a hard 100-card mode 1 round and every card appears o
   await host.send('settings',{settings:{difficulty:'hard',cardsPerPlayer:10,mode1Lives:30}});
   await host.send('start');
   const who=id=>group.find(p=>p.name===id);
-  await who(h.raw().round.setter).send('topic');
+  await who(h.raw().round.setter).send('topic',{source:'random'});
   for (let i=0;i<100;i++) {
     const {round}=h.raw();
     const card=round.cards[i], writer=who(card.owner);
@@ -484,7 +484,7 @@ test('the host sets the topic setter first and synchronizes parent and player or
   assert.deepEqual([next.setter,next.parent],['E',first.ids[2]]);
 });
 
-test('departures and legacy settings repair a nomination without changing the current round',async()=>{
+test('departures and stale stored nominations repair a nomination without changing the current round',async()=>{
   const h=harness();
   const a=await h.join('A'), b=await h.join('B'), c=await h.join('C'), d=await h.join('D');
   await a.send('choose',{choice:'tier'});
@@ -542,7 +542,7 @@ test('mode 2 input preview shows guesses at assigned tiers only to children when
     const {h,players,parent,setter,topic}=await round(2,enabled?{}:{peekBoardWhileTyping:false});
     const children=Object.values(players).filter(p=>p!==parent);
     const watcher=await h.join('watcher');
-    await setter.send('topic',{word:topic});
+    await setter.send('topic',{source:'custom',word:topic});
     const submitted=(await children[0].state()).round.input;
     const waiting=(await children[1].state()).round.input;
     assert.equal((await children[0].send('word',{card:submitted.id,word:'入力済みのカード'})).status,200);
@@ -559,7 +559,7 @@ test('mode 2 input preview shows guesses at assigned tiers only to children when
 
 test('scoring is private until the final result, awards only the successful vote, and survives a life loss in history',async()=>{
   const {h,host,players,setter}=await round(1,{mode1Scoring:true,mode1Lives:2,mode1Wrong:'retry'});
-  await setter.send('topic',{word:'得点確認'});
+  await setter.send('topic',{source:'custom',word:'得点確認'});
   async function write(word) {
     const card = h.raw().round.cards[h.raw().round.turn];
     await players[card.owner].send('word',{card:card.id,word});
@@ -615,7 +615,7 @@ test('scoring is private until the final result, awards only the successful vote
 test('history omits unfinished rounds, expires after 30 minutes, and is deleted upon access',async()=>{
   const {h,host,parent,players,setter}=await round(3);
   assert.equal((await parent.state()).round.initialLives,1);
-  await setter.send('topic',{word:'消える履歴'});
+  await setter.send('topic',{source:'custom',word:'消える履歴'});
   assert.equal((await host.send('commonSettings',{minutes:30})).status,200);
   for (const player of Object.values(players).filter(p=>p!==parent)) {
     for (let i=0;i<2;i++) {
@@ -641,7 +641,7 @@ test('history omits unfinished rounds, expires after 30 minutes, and is deleted 
 
 test('mode 2 appends a repositioned card to the end of the target tier in play and history',async()=>{
   const {h,host,parent,players,setter}=await round(2,{mode2Rule:'accuracy',mode2Target:100,mode2Attempts:1});
-  await setter.send('topic',{word:'配置順'});
+  await setter.send('topic',{source:'custom',word:'配置順'});
   for (const player of Object.values(players).filter(p=>p!==parent)) {
     for (let i=0;i<2;i++) {
       const {input} = (await player.state()).round;
@@ -674,7 +674,7 @@ test('mode 2 appends a repositioned card to the end of the target tier in play a
 
 test('mode 2 perfect history saves the last submission even when a previous answer scored higher',async()=>{
   const {h,host,parent,players,setter}=await round(2,{mode2Rule:'perfect',mode2Attempts:3});
-  await setter.send('topic',{word:'最後の回答'});
+  await setter.send('topic',{source:'custom',word:'最後の回答'});
   for (const child of Object.values(players).filter(player=>player!==parent)) {
     for (let i=0;i<2;i++) {
       const {input} = (await child.state()).round;
@@ -717,7 +717,7 @@ test('parent author visibility is independent for the two guessing modes and def
       const {h,host,parent,players,setter,topic} = await round(mode,{
         mode2Rule:'accuracy', [otherSetting]:!enabled, ...(enabled ? {[setting]:true} : {}),
       });
-      await setter.send('topic',{word:topic});
+      await setter.send('topic',{source:'custom',word:topic});
       const children = Object.values(players).filter(p=>p!==parent);
       for (const child of children) {
         for (let i=0;i<2;i++) {
@@ -754,7 +754,7 @@ test('parent author visibility is independent for the two guessing modes and def
 test('concurrent normalized names are unique within a round and reusable in a later match',async()=>{
   for (const mode of [2,3,4]) {
     const {h,host,setter,players,parent} = await round(mode);
-    await setter.send('topic',{word:'重複テスト'});
+    await setter.send('topic',{source:'custom',word:'重複テスト'});
     const [first,second] = Object.values(players).filter(p=>p!==parent);
     const [a,b] = await Promise.all([first.state(),second.state()]);
     const responses = await Promise.all([
@@ -777,7 +777,7 @@ test('concurrent normalized names are unique within a round and reusable in a la
     await host.send('end');
     await host.send('start');
     const next = (await host.state()).round;
-    await players[next.setter].send('topic',{word:'別対戦'});
+    await players[next.setter].send('topic',{source:'custom',word:'別対戦'});
     const writer = Object.values(players).find(p=>p.name!==next.parent);
     const current = (await writer.state()).round.input;
     assert.equal((await writer.send('word',{card:current.id,word:'ABC'})).status,200);
@@ -787,7 +787,7 @@ test('concurrent normalized names are unique within a round and reusable in a la
 
 test('tier guessing rejects empty tiers and keeps all placements for correction',async()=>{
   const {parent,players,setter} = await round(2);
-  await setter.send('topic',{word:'空のTier'});
+  await setter.send('topic',{source:'custom',word:'空のTier'});
   for (const player of Object.values(players).filter(p=>p!==parent)) {
     for (let i=0;i<2;i++) {
       const {input} = (await player.state()).round;
@@ -818,7 +818,7 @@ test('consensus isolates HTTP views, compares finalized boards, and saves one co
     const entrants = Object.values(players);
     assert.equal((await h.req('join',{name:b.name},b.token)).token,b.token);
     const watcher = await h.join('watcher');
-    assert.equal((await setter.send('topic',{word:topic})).status,200);
+    assert.equal((await setter.send('topic',{source:'custom',word:topic})).status,200);
     const initial = (await host.state()).round;
     for (const i of [0,1]) {
       const results = await Promise.all(entrants.map(async player=>{
@@ -940,7 +940,7 @@ test('a ten-person consensus match persists all 100 cards, ten boards and seven 
   await host.send('choose',{choice:'tier'});
   await host.send('settings',{settings:{mode:4,cardsPerPlayer:10,difficulty:'hard',nominatedMode1Setter:host.name}});
   await host.send('start');
-  await host.send('topic',{word:'最大人数と枚数'});
+  await host.send('topic',{source:'custom',word:'最大人数と枚数'});
   for (const player of players) {
     for (let i=0;i<10;i++) {
       const {input} = (await player.state()).round;
@@ -1174,7 +1174,7 @@ test('expired room seats are freed during play, without changing the match, and 
 test('observers fill the next match while the finished roster and history stay fixed',async()=>{
   const {h,host,parent,players,setter}=await round(3,{nominatedSetter:'host'});
   const watcher = await h.join('watcher');
-  await setter.send('topic',{word:'未公開のお題'});
+  await setter.send('topic',{source:'custom',word:'未公開のお題'});
   for (const player of Object.values(players).filter(p=>p!==parent)) {
     for (let i=0;i<2;i++) {
       const {input} = (await player.state()).round;
@@ -1208,7 +1208,7 @@ test('the last departure clears setup, active games and results but keeps saved 
     await A.send('commonSettings',{minutes:300});
     if (phase!=='setup') await A.send('start');
     if (phase==='result') {
-      await A.send('topic',{word:'履歴を保持'});
+      await A.send('topic',{source:'custom',word:'履歴を保持'});
       for (let i=0;i<3;i++) {
         const {input} = (await A.state()).round;
         await A.send('word',{card:input.id,word:'カード'+i});
@@ -1285,7 +1285,7 @@ test('concurrent start, arrival and departure use one committed roster with at m
   }
 });
 
-test('published version, reduced state responses, and previously stored room and history are compatible',async()=>{
+test('version negotiation, strict screen scope and safe handling of stored legacy data',async()=>{
   const h=harness();
   assert.equal((await h.req('version')).version,VERSION);
   const host=await h.join('host'), guest=await h.join('guest');
@@ -1300,31 +1300,49 @@ test('published version, reduced state responses, and previously stored room and
   assert.equal(oldStart.code,'updateRequired');
 
   await host.send('choose',{choice:'tier'});
-  await host.send('start');
+  assert.equal((await host.send('start')).status,200);
+  const active = await host.get();
+  const setter = active.state.round.setter === host.name ? host : guest;
+  const topic = {id:crypto.randomUUID(),type:'topic',game:'tier',round:active.state.round.id,
+    version:active.state.round.version,source:'custom',word:'継続テスト'};
+  const previous = {'X-App-Version':'9.1.2'};
+  assert.equal((await h.req('action',topic,setter.token,previous)).code,'stale');
+  assert.equal((await h.req('action',{...topic,scope:active.state.scope},setter.token,previous)).status,200);
+  assert.equal((await h.req('action',{...topic,id:crypto.randomUUID(),scope:active.state.scope},
+    setter.token,{'X-App-Version':'invalid'})).code,'updateRequired');
+
   const stored = h.raw();
+  Object.assign(stored.settings,{mode:'mode1',difficulty:'invalid',cardsPerPlayer:7,topicSource:'legacy'});
   delete stored.game;
   delete stored.scope;
   delete stored.selectedGame;
-  delete stored.common;
+  stored.common = {historyMinutes:60,readyMs:'1000',graceMs:600};
   h.sqlite.prepare('UPDATE room SET state=?').run(JSON.stringify(stored));
-  const legacy = await host.state();
-  assert.equal(legacy.game,'tier');
-  assert.equal(legacy.round.id,stored.round.id);
-  assert.equal(legacy.common.historyMinutes,120);
-  const setter = stored.round.setter===host.name ? host : guest;
-  const legacyTopic = await h.req('action',{type:'topic',id:crypto.randomUUID(),round:stored.round.id,
-    version:stored.round.version,word:'継続テスト'},setter.token,{'X-App-Version':'1.3.1'});
-  assert.equal(legacyTopic.status,200);
+  const lobbyView = await host.state();
+  assert.equal(lobbyView.game,null);
+  assert.equal(lobbyView.round,null);
+  assert.equal(lobbyView.selectedGame,'tier');
+  assert.equal(lobbyView.settings.mode,1);
+  assert.equal(lobbyView.settings.difficulty,'normal');
+  assert.equal(lobbyView.settings.cardsPerPlayer,7);
+  assert.equal(lobbyView.settings.topicSource,undefined);
+  assert.deepEqual(lobbyView.common,{historyMinutes:60,readyMs:1000,graceMs:600});
 
-  const summary = {id:crypto.randomUUID(),endedAt:100,expiresAt:100+30*60_000,topic:'旧履歴'};
-  h.sqlite.prepare('INSERT INTO round_history VALUES (?,?,?,?)')
-    .run(summary.id,summary.endedAt,JSON.stringify(summary),JSON.stringify(summary));
-  assert.equal((await host.history(summary.id)).record.gameId,'tier');
-  h.advance(31*60_000);
-  const next = await h.join('next');
-  assert.equal((await next.history(summary.id)).status,200);
-  assert.equal((await next.send('commonSettings',{minutes:30})).status,200);
-  assert.equal((await next.history(summary.id)).status,404);
+  const old = {id:crypto.randomUUID(),endedAt:100,topic:'旧履歴'};
+  const badId = crypto.randomUUID();
+  const good = {id:crypto.randomUUID(),gameId:'tier',endedAt:100,count:2,topic:'現行履歴'};
+  const insert = h.sqlite.prepare('INSERT INTO round_history VALUES (?,?,?,?)');
+  insert.run(old.id,100,JSON.stringify(old),JSON.stringify(old));
+  insert.run(badId,100,'{broken','{broken');
+  insert.run(good.id,100,JSON.stringify(good),JSON.stringify({...good,tiers:['A','B','C'],cards:[],players:[{id:'host'},{id:'guest'}],result:{win:true}}));
+  assert.deepEqual((await h.req('history?game=tier',null,host.token)).record.map(r=>r.id),[good.id]);
+  assert.deepEqual((await host.history()).record.map(r=>r.id),[good.id]);
+  assert.equal((await host.history(old.id)).status,404);
+  assert.equal((await host.history(badId)).status,404);
+  assert.equal((await host.history(good.id)).record.gameId,'tier');
+  assert.equal(h.sqlite.prepare('SELECT COUNT(*) AS count FROM round_history').get().count,3);
+  assert.equal((await host.send('choose',{choice:'tier'})).status,200);
+  assert.equal((await host.send('start')).status,200);
 });
 
 test('update information keeps every past release and filters shared changes by game',()=>{
@@ -1334,19 +1352,21 @@ test('update information keeps every past release and filters shared changes by 
   const avatarRelease = '5.1.0';
   const retainedTierReleases = all.filter(entry=>entry.version==='2.0.2' || /^([01]\.|2\.0\.[01]$)/.test(entry.version));
   const byVersion = Object.fromEntries(all.map(entry=>[entry.version,entry]));
-  assert.deepEqual(tier.map(entry=>entry.version),[avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
-  assert.deepEqual(circle.map(entry=>entry.version),[avatarRelease,'2.0.2','2.0.0']);
-  assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),['6.1.1','6.1.0',avatarRelease,'3.0.0']);
-  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),['9.1.0','6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
-  assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),['6.1.1',avatarRelease,'5.0.0']);
-  assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),['6.1.1','6.0.0']);
-  assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),['7.0.0']);
-  assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'8.0.0']);
-  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'9.1.1','9.0.0']);
-  assert.deepEqual(all.slice(0,17).map(entry=>entry.version),
-    [VERSION,'9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.equal(all[0].title,'神経衰弱の終了画面と共通画面を改善');
-  assert.deepEqual(all[0].changes.map(change=>change.gameIds),[[MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE],[],[]]);
+  assert.deepEqual(tier.map(entry=>entry.version),[VERSION,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
+  assert.deepEqual(circle.map(entry=>entry.version),[VERSION,avatarRelease,'2.0.2','2.0.0']);
+  assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),[VERSION,'6.1.1','6.1.0',avatarRelease,'3.0.0']);
+  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[VERSION,'9.1.0','6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
+  assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),[VERSION,'6.1.1',avatarRelease,'5.0.0']);
+  assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),[VERSION,'6.1.1','6.0.0']);
+  assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),[VERSION,'7.0.0']);
+  assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'9.1.2','8.0.0']);
+  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'9.1.2','9.1.1','9.0.0']);
+  assert.deepEqual(all.slice(0,18).map(entry=>entry.version),
+    [VERSION,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.equal(all[0].title,'全ゲームに効果音を追加');
+  assert.deepEqual(all[0].changes,[{description:'全ゲームに効果音を追加しました。',gameIds:GAME_IDS}]);
+  assert.equal(byVersion['9.1.2'].title,'神経衰弱の終了画面と共通画面を改善');
+  assert.deepEqual(byVersion['9.1.2'].changes.map(change=>change.gameIds),[[MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE],[],[]]);
   assert.equal(byVersion['9.1.1'].title,'「真・バトル神経衰弱」に効果音を追加');
   assert.deepEqual(byVersion['9.1.1'].changes.map(change=>change.gameIds),[[ADVANCED_MEMORY_BATTLE],[]]);
   assert.equal(byVersion['9.1.0'].title,'「真・名前の知らないあのゲーム」に3職業を追加');
@@ -1355,7 +1375,7 @@ test('update information keeps every past release and filters shared changes by 
   assert.ok(byVersion['9.0.1'].changes.every(change=>change.gameIds.length===0));
   assert.equal(byVersion['9.0.0'].title,'「真・バトル神経衰弱」を追加');
   assert.equal(byVersion['8.0.0'].title,'「バトル神経衰弱」を追加');
-  assert.equal(byVersion['7.0.0'].title,'「人狼ゲーム」を追加');
+  assert.equal(byVersion[VERSION,'7.0.0'].title,'「人狼ゲーム」を追加');
   assert.equal(byVersion['6.1.1'].title,'時間制限システムの共通化');
   assert.equal(byVersion['6.1.1'].changes.length,3);
   assert.equal(byVersion['6.1.0'].title,'「名前の知らないあのゲーム」シリーズのバランスを調整');
@@ -1368,8 +1388,8 @@ test('update information keeps every past release and filters shared changes by 
   assert.equal(byVersion['4.0.0'].title,'「真・名前の知らないあのゲーム」を追加');
   assert.equal(byVersion['3.0.0'].title,'『名前の知らないあのゲーム』を追加');
   assert.ok(byVersion['2.0.3'].changes.every(change=>change.gameIds.length===0));
-  assert.equal(tier[1].version,'2.0.2');
-  assert.equal(tier[2].version,'2.0.1');
+  assert.equal(tier[2].version,'2.0.2');
+  assert.equal(tier[3].version,'2.0.1');
   const previous = tier.find(entry=>entry.version==='2.0.0');
   const shared = previous.changes.find(change=>change.gameIds.includes('circle-cross'));
   assert.ok(circle.find(entry=>entry.version===previous.version).changes.includes(shared));
@@ -1524,7 +1544,7 @@ test('battle: secret actions, concurrent changes, grace deadlines, once-only his
   assert.deepEqual(detail.players.map(p=>[p.id,p.hp,p.energy]),[['A',1,0],['B',0,2]]);
   assert.equal(detail.previous.actions.B.kind,'charge');
   assert.equal(detail.settings.seconds,3);
-  assert.deepEqual((await h.req('history?game=all',null,observer.token,{'X-App-Version':'2.0.3'})).record,[]);
+  assert.equal((await h.req('history?game=all',null,observer.token,{'X-App-Version':'2.0.3'})).code,'updateRequired');
   assert.equal((await host.send('start')).state.round.turn,1);
 });
 
@@ -1708,10 +1728,7 @@ test('job battle keeps summon targets private through action replies and reconne
   assert.equal(record.players.length,2);
   assert.deepEqual(record.previous,final.previous);
   assert.equal((await h.req('history/'+final.id,null,watcher.token,oldClient)).code,'updateRequired');
-  const saved = h.raw();
-  delete saved.round.jobRulesVersion;
-  save(saved);
-  assert.equal((await h.req('state',null,watcher.token,oldClient)).state.round.id,final.id);
+  assert.equal((await h.req('state',null,watcher.token,{'X-App-Version':'9.1.2'})).state.round.id,final.id);
 });
 
 test('Number Clash uses private, ordered selections, early lock, timeout grace and reconnect',async()=>{
@@ -1882,7 +1899,7 @@ test('player profiles validate and synchronize ten icons independently of player
   assert.equal((await host.state()).players.find(p=>p.id==='F').avatarId,'wolf');
 });
 
-test('old long names and avatar-less clients can resume an existing match',async()=>{
+test('reconnect retains an existing long name and restores a missing avatar',async()=>{
   const h = harness();
   const host = await h.join('A','rabbit');
   await h.join('B','lemon');
@@ -1895,8 +1912,7 @@ test('old long names and avatar-less clients can resume an existing match',async
   delete legacy.round.avatarIds;
   delete legacy.players[1].avatarId;
   h.sqlite.prepare('UPDATE room SET state=?').run(JSON.stringify(legacy));
-  const oldClient = {'X-App-Version':'5.0.0'};
-  const rejoin = await h.req('join',{name:oldName},null,oldClient);
+  const rejoin = await h.req('join',{name:oldName});
   assert.equal(rejoin.status,200);
   assert.equal(rejoin.state.round.id,legacy.round.id);
   assert.equal(rejoin.state.me,oldName);
@@ -1945,7 +1961,7 @@ test('four accepts simultaneous revisions privately and commits one result and o
   assert.equal(watchState.round.animation,undefined);
   assert.equal(watchState.roundPlayers.find(p=>p.id==='B').mark,'done');
   assert.equal((await h.req('state',null,watcher.token,{'X-App-Version':'5.1.0'})).state.round,null);
-  const previousClient = await h.req('state',null,watcher.token,{'X-App-Version':'5.2.0'});
+  const previousClient = await h.req('state',null,watcher.token,{'X-App-Version':'9.1.2'});
   assert.equal(previousClient.state.round.id,first.id);
   assert.ok((await Promise.all([host,...extras.slice(0,2)].map(p=>submit(p,0)))).every(r=>r.status===200));
   assert.equal((await watcher.state()).round.phase,'closing');
@@ -2061,7 +2077,7 @@ test('four resets starter on roster changes and advances without a departed play
   assert.equal((await host.state()).round.phase,'drop');
 });
 
-test('room timing settings default for old rooms and apply independently of game settings',async()=>{
+test('room timing settings default when absent and apply independently of game settings',async()=>{
   const h = harness();
   const host = await h.join('Host');
   const guest = await h.join('Guest');
@@ -2388,7 +2404,7 @@ test('battle memory keeps hidden cards private and resolves retries, traps, reco
   const oldState = (await h.req('state',null,spectator.token,oldHeaders)).state;
   assert.equal(oldState.game,null);
   assert.equal(oldState.roundPlayers,undefined);
-  assert.deepEqual((await h.req('history?game=all',null,spectator.token,oldHeaders)).record,[]);
+  assert.equal((await h.req('history?game=all',null,spectator.token,oldHeaders)).code,'updateRequired');
   assert.equal((await h.req('history/'+id,null,spectator.token,oldHeaders)).code,'updateRequired');
   const replay = (await restored.send('start')).state;
   assert.notEqual(replay.round.id,id);
@@ -2544,7 +2560,7 @@ test('advanced battle memory isolates settings, private information and results 
   assert.equal(h.sqlite.prepare('SELECT COUNT(*) AS count FROM round_history').get().count,1);
   const legacy = {'X-App-Version':'8.0.0'};
   assert.equal((await h.req('state',null,guest.token,legacy)).state.round,null);
-  assert.deepEqual((await h.req('history?game=all',null,guest.token,legacy)).record,[]);
+  assert.equal((await h.req('history?game=all',null,guest.token,legacy)).code,'updateRequired');
   assert.equal((await h.req('history/'+id,null,guest.token,legacy)).code,'updateRequired');
   await host.send('lobby');
   assert.equal((await choose(MEMORY_BATTLE)).memorySettings.hp,250);

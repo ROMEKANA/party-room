@@ -15,7 +15,6 @@ import {fourSettings,startFour,submitFour} from './four.js';
 import {memorySettingsKey,startMemoryBattle,submitMemoryCard,updateMemorySettings} from './memory-battle.js';
 import {FOUR_DEFAULTS} from '../web/four-rules.js';
 import {TURN_GRACE_CHOICES} from '../web/time-settings.js';
-import {VERSION,newerVersion} from '../web/version.js';
 
 import {actWerewolf,startWerewolf,updateWolfSettings,wolfSettings,wolfStartProblem,WOLF_OPERATIONS} from './werewolf.js';
 
@@ -35,26 +34,21 @@ function changeScreen(s,game) {
   for (const p of s.players) delete p.wolfRecovery;
   s.game = game;
   s.scope = crypto.randomUUID();
-  s.legacyRound = null;
   s.round = null;
   s.players = members(s);
   alignRoles(s);
 }
 
 export function checkScope(s,a) {
-  const legacy = a.scope === undefined && (s.legacyRound && a.round === s.legacyRound || s.scope === null);
-  requireGame(legacy || (a.scope === s.scope && a.game === s.game),
+  requireGame(a.scope === s.scope && a.game === s.game,
     '画面が切り替わりました。最新の画面で操作してください。',409,'stale');
 }
 
-export function action(s, p, a, now, clientVersion) {
+export function action(s, p, a, now) {
   const r = s.round;
   const host = s.host === p.id;
   checkScope(s,a);
   if (a.type === 'leave') return leave(s,p,now);
-  if (!playing(s) && (clientVersion ? newerVersion(VERSION,clientVersion) : a.scope === undefined)) {
-    requireGame(false,'アプリを更新してください。',409,'updateRequired');
-  }
   if (a.type === 'transfer' || a.type === 'kick') {
     const target = connected(s,now).find(person => person.id === a.player && person !== p);
     requireGame(host && target && (a.type === 'transfer' || !r), 'この参加者に対する操作はできません。');
@@ -132,7 +126,7 @@ export function action(s, p, a, now, clientVersion) {
   if (a.type === 'lobby' || a.type === 'backSettings' || a.type === 'end') {
     requireGame(host && s.game && (a.type === 'lobby' || r) &&
       (a.type !== 'backSettings' || !playing(s)), '画面を移動できるのはホストです。');
-    changeScreen(s,a.type === 'lobby' && a.scope !== undefined ? null : s.game);
+    changeScreen(s,a.type === 'lobby' ? null : s.game);
   } else if (a.type === 'settings') {
     requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) && !playing(s),
       '設定変更は開始前か結果画面のホストのみです。');
@@ -190,7 +184,6 @@ export function action(s, p, a, now, clientVersion) {
     s.round.colors = players.map(p => p.color);
     s.round.avatarIds = players.map(p => resolveAvatarId(p.avatarId,p.color));
     s.scope = s.round.id;
-    s.legacyRound = null;
   } else if (s.game === CIRCLE) {
     requireGame(r && r.phase !== 'finished','次の対戦をお待ちください。');
     requireGame(r.ids.includes(p.id) || (host && a.type === 'next'), '観戦中はこの操作ができません。');

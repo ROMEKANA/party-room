@@ -141,10 +141,6 @@ function stat(icon,label,value,max,delta,animate) {
 const effectNames = {hit:'命中',block:'防御',cancel:'相殺',capped:'被弾上限'};
 const battleEffect = effect => effect.result === 'hit' && effect.amount > 1 ?
   effect.amount+'ダメージ' : effectNames[effect.result];
-const legacyJobDescriptions = {
-  warrior:'単体攻撃と全体攻撃のダメージが2倍になります。',
-  fighter:'溜めるとエネルギーを2獲得します。',
-};
 const jobEffect = effect => ({
   hit:effect.amount+'ダメージ',block:'防御',cancel:'相殺',countered:'反撃で無効',
   counter:effect.amount ? '単体攻撃を無効・反撃 '+effect.amount+'ダメージ' : '単体攻撃を無効・反撃は被弾上限',
@@ -200,14 +196,12 @@ function playerCard(player,s,round,review,animate,onTarget) {
   const fired = review ? round.previous?.familiars?.find(event=>event.owner === player.id) : null;
   const name = el('strong','battle-name',player.id);
   const job = JOBS[player.job];
-  const jobDescription = player.maxEnergy === undefined ? legacyJobDescriptions[player.job] ?? job?.description :
-    job?.description;
   const flag = player.hp === 0 ? '脱落' : !review && !player.online ? '切断' : '';
   const identity = el('div','battle-identity');
   identity.append(name);
   if (job) {
     const badge = el('span','battle-job-badge',job.icon);
-    badge.title = [job.name,jobDescription].filter(Boolean).join(' ／ ');
+    badge.title = [job.name,job.description].filter(Boolean).join(' ／ ');
     badge.setAttribute('aria-label',job.name);
     identity.append(badge);
     if (player.cursed) {

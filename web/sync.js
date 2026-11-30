@@ -1,16 +1,19 @@
 import {VERSION,newerVersion} from './version.js';
 import {isAvatarId} from './player-profile.js';
 import {WEREWOLF} from './games.js';
+import {readStorage,writeStorage} from './storage.js';
 
 const WOLF_RECOVERY = 'party-room-wolf-recovery:';
 const TOKEN = 'tier-studio-session';
 const NAME = 'tier-studio-name';
 const AVATAR = 'party-room-avatar';
 const REFRESH = 'party-room-refresh';
-export const storedName = () => localStorage.getItem(NAME) ?? '';
-export const storedAvatarId = () => localStorage.getItem(AVATAR);
+const MAX_AUDIBLE_RTT_MS = 1200;
+const device = 'localStorage', session = 'sessionStorage';
+export const storedName = () => readStorage(device,NAME) ?? '';
+export const storedAvatarId = () => readStorage(device,AVATAR);
 function wolfRecovery(name) {
-  try { return JSON.parse(localStorage.getItem(WOLF_RECOVERY+name)); } catch { return null; }
+  try { return JSON.parse(readStorage(device,WOLF_RECOVERY+name)); } catch { return null; }
 }
 
 const makeId = () => globalThis.crypto.randomUUID?.() ??
@@ -18,10 +21,11 @@ const makeId = () => globalThis.crypto.randomUUID?.() ??
     (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c)/4)))).toString(16));
 
 export function connect(onState,onError,onClose,onUpdate) {
-  let token = sessionStorage.getItem(TOKEN), generation = 0, timer, state, revision = -1, at = -1, online;
+  let token = readStorage(session,TOKEN), generation = 0, timer, state, revision = -1, at = -1, online;
+  let visibilityEpoch = 0, audioBaseline = true;
   let timeOffset = Date.now()-performance.now();
   let pending = false, polling = false, failures = 0, published = VERSION, refreshName = null;
-  const refreshed = sessionStorage.getItem(REFRESH);
+  const refreshed = readStorage(session,REFRESH);
   if (refreshed) {
     try { refreshName = JSON.parse(refreshed).name; } catch {}
   }
@@ -35,8 +39,9 @@ export function connect(onState,onError,onClose,onUpdate) {
     state = null;
     revision = at = -1;
     failures = 0;
+    audioBaseline = true;
     pending = false;
-    sessionStorage.removeItem(TOKEN);
+    writeStorage(session,TOKEN,null);
     clearTimeout(timer);
     onClose(message);
     notifyUpdate();
@@ -51,14 +56,19 @@ export function connect(onState,onError,onClose,onUpdate) {
       body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(6000),cache:'no-store'});
     const data = await response.json();
     if (!response.ok) throw Object.assign(new Error(data.error),{code:data.code});
-    return {...data,clockMidpoint:(started+performance.now())/2};
+    const elapsed = performance.now()-started;
+    return {...data,clockMidpoint:started+elapsed/2,roundTripMs:elapsed};
   }
-  function accept(data) {
+  function accept(data,epoch = visibilityEpoch) {
     if (newerVersion(data.version,published)) published = data.version;
     if (data.revision != null && (data.revision > revision || data.revision === revision && data.at >= at)) {
       revision = data.revision;
       at = data.at;
       timeOffset = at-data.clockMidpoint;
+      const inForeground = epoch === visibilityEpoch && !document.hidden;
+      const fresh = inForeground && !audioBaseline && !failures &&
+        data.roundTripMs < MAX_AUDIBLE_RTT_MS;
+      if (inForeground) audioBaseline = false;
       if (data.state) {
         online = data.online;
         const old = state;
@@ -66,11 +76,11 @@ export function connect(onState,onError,onClose,onUpdate) {
         if (token && state.game===WEREWOLF && (!state.round || state.round.participant)) {
           const round = state.round?.id ?? null;
           if (data.wolfRecovery || wolfRecovery(state.me)?.round!==round) {
-            localStorage.setItem(WOLF_RECOVERY+state.me,JSON.stringify({round,key:data.wolfRecovery ?? token}));
+            writeStorage(device,WOLF_RECOVERY+state.me,JSON.stringify({round,key:data.wolfRecovery ?? token}));
           }
         }
-        onState(state,old);
-      } else if (data.unchanged && failures) onState(state,state);
+        onState(state,old,fresh);
+      } else if (data.unchanged && failures) onState(state,state,false);
     }
     notifyUpdate();
   }
@@ -86,22 +96,23 @@ export function connect(onState,onError,onClose,onUpdate) {
   async function poll() {
     if (polling) return;
     polling = true;
-    const g = generation;
+    const g = generation, epoch = visibilityEpoch;
     try {
       const headers = token && online != null ? {'X-Room-Revision':String(revision),'X-Room-Online':online} : {};
       const data = await request(token ? 'state' : 'version',null,token,headers);
       if (g === generation) {
-        accept(data);
+        accept(data,epoch);
         failures = 0;
       }
     } catch (error) {
       if (g !== generation) return;
       if (error.code === 'disconnected') return stop(error.message);
       failures++;
+      audioBaseline = true;
       if (token) onError('接続を確認中です。復帰するとゲームを再開します。',true);
     } finally {
       polling = false;
-      if (g === generation) schedule();
+      if (g === generation) schedule(epoch !== visibilityEpoch && !document.hidden ? 0 : undefined);
       else if (token) schedule(0);
     }
   }
@@ -112,19 +123,27 @@ export function connect(onState,onError,onClose,onUpdate) {
     generation++;
     revision = at = -1;
     token = data.token;
-    sessionStorage.setItem(TOKEN,token);
-    localStorage.setItem(NAME,data.state.me);
+    state = null;
+    audioBaseline = true;
+    writeStorage(session,TOKEN,token);
+    writeStorage(device,NAME,data.state.me);
     const joinedAvatar = data.state.players?.find(p=>p.id === data.state.me)?.avatarId ?? avatarId;
-    if (isAvatarId(joinedAvatar)) localStorage.setItem(AVATAR,joinedAvatar);
+    if (isAvatarId(joinedAvatar)) writeStorage(device,AVATAR,joinedAvatar);
     accept(data);
     schedule();
   }
-  document.addEventListener('visibilitychange',()=>{if (!document.hidden) schedule(0);});
-  window.addEventListener('pageshow',()=>schedule(0));
+  function resumePolling() {
+    visibilityEpoch++;
+    audioBaseline = true;
+    if (!document.hidden) schedule(0);
+  }
+  document.addEventListener('visibilitychange',resumePolling);
+  window.addEventListener('pageshow',resumePolling);
+  window.addEventListener('online',resumePolling);
   queueMicrotask(async()=>{
     if (refreshed) {
       const target = (()=>{try { return JSON.parse(refreshed).version; } catch { return null; }})();
-      sessionStorage.removeItem(REFRESH);
+      writeStorage(session,REFRESH,null);
       if (newerVersion(target)) {
         published = target;
         notifyUpdate();
@@ -141,7 +160,7 @@ export function connect(onState,onError,onClose,onUpdate) {
     join,
     serverNow:()=>performance.now()+timeOffset,
     refresh(version) {
-      sessionStorage.setItem(REFRESH,JSON.stringify({version,name:state?.me ?? refreshName}));
+      writeStorage(session,REFRESH,JSON.stringify({version,name:state?.me ?? refreshName}));
       const url = new URL(location.href);
       url.searchParams.set('version',version+'-'+Date.now());
       location.replace(url);
@@ -157,9 +176,9 @@ export function connect(onState,onError,onClose,onUpdate) {
       }
     },
     async send(type,fields = {},base = state?.round) {
-      const independentMove = type === 'battleMove' || type === 'fourColumn' || type === 'memoryCard';
+      const independentMove = ['battleMove','fourColumn','memoryCard','numberCard'].includes(type);
       if (!token || (!independentMove && pending) || (available() && !state?.playing && type !== 'leave')) return false;
-      const g = generation;
+      const g = generation, epoch = visibilityEpoch;
       if (!independentMove) pending = true;
       const payload = {id:makeId(),type,game:state.game,scope:state.scope,
         round:base?.id??null,version:base?.version??0,
@@ -174,12 +193,12 @@ export function connect(onState,onError,onClose,onUpdate) {
         }
         if (g !== generation) return false;
         if (type === 'leave') stop('');
-        else accept(data);
+        else accept(data,epoch);
         return true;
       } catch (error) {
         if (g !== generation) return false;
         if (error.code === 'disconnected') stop(error.message);
-        else if (independentMove && ['battleClosed','fourClosed','memoryClosed','stale'].includes(error.code)) schedule(0);
+        else if (independentMove && ['battleClosed','fourClosed','memoryClosed','numberClosed','stale'].includes(error.code)) schedule(0);
         else if (error.code === 'updateRequired' || error.code === 'stale') {
           onError(error.message,false);
           schedule(0);

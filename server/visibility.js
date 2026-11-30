@@ -24,9 +24,8 @@ export function visible(s, id, now) {
   const participant = Boolean(r?.ids.includes(id));
   const showAuthors = r?.mode === 2 ? r.settings.mode2ShowAuthors : r?.settings.mode3ShowAuthors;
   const hideAuthors = r && r.mode !== 1 && active && (!participant || (id === r.parent && !showAuthors));
-  const {topicSource, ...settings} = {...DEFAULTS,...s.settings};
   const state = {
-    me:id, host:s.host, settings, historyVersion:s.historyVersion ?? null,
+    me:id, host:s.host, settings:s.settings, historyVersion:s.historyVersion ?? null,
     game:s.game, selectedGame:s.selectedGame, scope:s.scope,
     common:s.common, playing:active,
     ...(r && active ? {tierRoundSettings:r.settings} : {}),

@@ -1,10 +1,14 @@
 import {DEFAULTS,hasParent,rightNeighbor} from '../web/config.js';
-import {BATTLE,JOB_BATTLE,isBattle,CIRCLE,DEFAULT_HISTORY_MINUTES,GAMES,TIER,WEREWOLF} from '../web/games.js';
-import {BATTLE_DEFAULTS} from '../web/battle-rules.js';
+import {BATTLE,JOB_BATTLE,isBattle,CIRCLE,DEFAULT_HISTORY_MINUTES,HISTORY_MINUTES,GAMES,TIER,WEREWOLF} from '../web/games.js';
+import {BATTLE_CHOICES,BATTLE_DEFAULTS} from '../web/battle-rules.js';
 import {JOB_BATTLE_FIXED} from '../web/battle-jobs.js';
 import {randomTopic} from './topics.js';
 import {PLAYER_NAME_ERROR,isAvatarId,normalizePlayerName,resolveAvatarId,validPlayerName} from '../web/player-profile.js';
-import {TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
+import {TURN_GRACE_CHOICES,TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
+import {NUMBER_CHOICES,NUMBER_DEFAULTS} from '../web/number-clash-rules.js';
+import {FOUR_CHOICES,FOUR_DEFAULTS} from '../web/four-rules.js';
+import {ADVANCED_MEMORY_DEFAULTS,MEMORY_CHOICES,MEMORY_DEFAULTS} from '../web/memory-battle-rules.js';
+import {restoreSettings,settingChoice} from './settings.js';
 
 const COMMON_DEFAULTS = {historyMinutes:DEFAULT_HISTORY_MINUTES,...TURN_GRACE_DEFAULTS};
 export const ONLINE_MS = 15_000;
@@ -16,27 +20,40 @@ export const initialRoom = () => ({
   game:null, selectedGame:TIER, scope:null, common:{...COMMON_DEFAULTS},
   rotation:{parent:null, setter:null}, previousParent:null,
 });
+const COMMON_CHOICES = {historyMinutes:HISTORY_MINUTES,...TURN_GRACE_CHOICES};
+const GAME_SETTINGS = {
+  battleSettings:[BATTLE_DEFAULTS,BATTLE_CHOICES],
+  jobBattleSettings:[BATTLE_DEFAULTS,BATTLE_CHOICES],
+  numberSettings:[NUMBER_DEFAULTS,NUMBER_CHOICES],
+  fourSettings:[FOUR_DEFAULTS,FOUR_CHOICES],
+  memorySettings:[MEMORY_DEFAULTS,MEMORY_CHOICES],
+  advancedMemorySettings:[ADVANCED_MEMORY_DEFAULTS,MEMORY_CHOICES],
+};
+
 export function prepareRoom(s) {
-  if (!Object.hasOwn(s,'game')) {
-    s.game = s.round ? TIER : null;
-    s.selectedGame = TIER;
-    s.scope = s.round?.id ?? null;
-    if (s.round) s.legacyRound = s.round.id;
+  s.players ??= [];
+  s.rotation ??= {parent:null,setter:null};
+  const ids = memberIds(s);
+  s.settings = restoreSettings(s.settings,DEFAULTS,tierSettingValidator(ids));
+  s.common = restoreSettings(s.common,COMMON_DEFAULTS,(key,value)=>settingChoice(COMMON_CHOICES,key,value));
+  if (!Object.hasOwn(GAMES,s.selectedGame)) s.selectedGame = TIER;
+  if (s.game !== null && (!Object.hasOwn(GAMES,s.game) || typeof s.scope !== 'string' ||
+      s.round && (s.round.id !== s.scope || !Array.isArray(s.round.ids)))) {
+    // Persisted settings and sessions can still be used from the lobby.
+    s.game = s.round = null;
+    s.scope = crypto.randomUUID();
   }
-  s.settings = {...DEFAULTS,...s.settings};
-  s.common = {...COMMON_DEFAULTS,...s.common};
-  for (const key of ['battleSettings','jobBattleSettings','numberSettings','fourSettings']) {
-    if (!s[key]) continue;
-    delete s[key].readyMs;
-    delete s[key].graceMs;
+  for (const [key,[defaults,choices]] of Object.entries(GAME_SETTINGS)) {
+    if (!Object.hasOwn(s,key)) continue;
+    const playerKey = key === 'fourSettings' ? 'starter' : Object.hasOwn(defaults,'bossId') ? 'bossId' : null;
+    s[key] = restoreSettings(s[key],defaults,(name,value)=>settingChoice(choices,name,value) ||
+      name === playerKey && ids.includes(value));
   }
-  if (s.round && !s.round.colors) {
-    s.round.colors = s.round.ids.map(id => s.players.find(p => p.id === id)?.color ?? 0);
-  }
+  delete s.legacyRound;
 }
 function resetEmpty(s) {
   const settings = {...s.settings,nominatedParent:null,nominatedMode1Setter:null,nominatedSetter:null};
-  Object.assign(s,initialRoom(),{settings,common:s.common,legacyRound:null,nominees:{}});
+  Object.assign(s,initialRoom(),{settings,common:s.common,nominees:{}});
   if (s.battleSettings) s.battleSettings.bossId = null;
   delete s.battleTeams;
   delete s.jobBattleTeams;
@@ -168,7 +185,7 @@ function removeMember(s,p) {
   if (s.fourSettings) delete s.fourSettings.starter;
   p.left = true;
   if (s.game!==WEREWOLF || !p.wolfRecovery) p.token = null;
-  // Keep a departed match participant available for same-name recovery and legacy match views.
+  // Keep a departed match participant available for same-name recovery and the final roster.
   if (!s.round?.ids.includes(p.id)) s.players = s.players.filter(person => person !== p);
 }
 
@@ -228,18 +245,13 @@ export function leave(s, p, now) {
       !s.round.drafts?.[s.round.ids.indexOf(p.id)]?.final) {
     s.round = null;
     s.scope = crypto.randomUUID();
-    s.legacyRound = null;
     s.players = members(s);
   }
   removeMember(s,p);
   if (!members(s).length) resetEmpty(s);
   else reconcile(s,now);
 }
-export function settingsFor(s, patch) {
-  requireGame(patch && typeof patch === 'object' && !Array.isArray(patch), '設定が無効です。', 400);
-  const next = {...DEFAULTS,...s.settings};
-  delete next.topicSource;
-  const ids = memberIds(s);
+function tierSettingValidator(ids) {
   const nominees = [null,...ids];
   const choices = {
     mode:[1,2,3,4], difficulty:['easy','normal','hard'], randomMode:['random','balanced','centerWeighted'],
@@ -249,10 +261,17 @@ export function settingsFor(s, patch) {
     nominatedParent:nominees, nominatedMode1Setter:nominees, nominatedSetter:nominees,
   };
   const max = {cardsPerPlayer:10,mode1Lives:30,mode2Attempts:10};
-  for (const [key, value] of Object.entries(patch)) {
-    const ok = Object.hasOwn(choices,key) ? choices[key].includes(value) :
-      Object.hasOwn(max,key) && Number.isInteger(value) && value >= 1 && value <= max[key];
-    requireGame(ok, '設定値が範囲外です。', 400);
+  return (key,value) => settingChoice(choices,key,value) ||
+    Object.hasOwn(max,key) && Number.isInteger(value) && value >= 1 && value <= max[key];
+}
+
+export function settingsFor(s, patch) {
+  requireGame(patch && typeof patch === 'object' && !Array.isArray(patch), '設定が無効です。', 400);
+  const next = {...s.settings};
+  const ids = memberIds(s);
+  const valid = tierSettingValidator(ids);
+  for (const [key,value] of Object.entries(patch)) {
+    requireGame(valid(key,value),'設定値が範囲外です。',400);
     next[key] = value;
   }
   if (next.mode !== s.settings.mode) {

@@ -17,12 +17,13 @@ import {releaseHistory} from './releases.js';
 import {setting} from './settings.js';
 import {TURN_GRACE_CHOICES} from './time-settings.js';
 import {playSound} from './sound.js';
+import {readStorage,writeStorage} from './storage.js';
 
 export function dialogs(getState,send,loadHistory) {
   const overlay = $('overlay'), dialog = $('dialog'), peekButton = $('peek-board');
   let panel = null, lastKey = '', problem = '', tab = 0;
   const turnStorageKey = 'tier-studio-acknowledged-turn';
-  let acknowledgedTurn = sessionStorage.getItem(turnStorageKey);
+  let acknowledgedTurn = readStorage('sessionStorage',turnStorageKey);
   let historyTimer;
   const historyBoard = new ResizeObserver(entries=>entries.forEach(({target})=>fit(target)));
   const readingPanels = ['rules','ruleList','roundHistory','releaseHistory'];
@@ -107,15 +108,13 @@ export function dialogs(getState,send,loadHistory) {
       refreshHistory(panel);
     }
     render(true);
-    if (s?.game === ADVANCED_MEMORY_BATTLE && panel && !overlay.hidden &&
+    if (panel && !overlay.hidden &&
         (previous?.kind !== kind || previous?.scope !== panel.scope)) playSound('open');
   }
   function close() {
     clearTimeout(historyTimer);
     const trigger = panel?.kind === 'releaseHistory' ? $(panel.data.trigger) : null;
-    const s = getState();
-    const soundedPanel = s?.game === ADVANCED_MEMORY_BATTLE && panel &&
-      panel.scope === s.scope && !overlay.hidden;
+    const soundedPanel = panel && panel.scope === getState()?.scope && !overlay.hidden;
     panel = null;
     problem = '';
     render(true);
@@ -277,7 +276,7 @@ export function dialogs(getState,send,loadHistory) {
     } else if (kind==='confirmTurn') {
       const ok = button('OK',()=>{
         acknowledgedTurn = active.data.turn;
-        sessionStorage.setItem(turnStorageKey,acknowledgedTurn);
+        writeStorage('sessionStorage',turnStorageKey,acknowledgedTurn);
         render(true);
         dialog.querySelector('input')?.focus({preventScroll:true});
       },'primary');

@@ -32,7 +32,7 @@ test('mode 1 early Bad rejection, full attendance for judgement, retries, and ho
   send(players[0],'choose',{choice:'tier'});
   send(players[0],'start');
   const r=s.round;
-  send(players.find(p=>p.id===r.setter),'topic');
+  send(players.find(p=>p.id===r.setter),'topic',{source:'random'});
   const card=r.cards[0], author=players.find(p=>p.id===card.owner), voters=players.filter(p=>p!==author);
   const wrong=r.tiers.find(t=>t!==card.answer);
   send(author,'word',{card:card.id,word:'ゴリラ'});

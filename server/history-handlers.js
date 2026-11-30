@@ -8,14 +8,17 @@ import {numberHistorySnapshot} from './number-clash.js';
 import {tierHistorySnapshot} from './tier-history.js';
 import {wolfHistorySnapshot} from './werewolf.js';
 
+const battleRecord = record=>Array.isArray(record.players) && record.outcome && record.previous?.actions && record.settings;
+const rankingRecord = record=>Array.isArray(record.ranking) && Array.isArray(record.roster) && record.settings;
+
 export const historyHandlers = historyRegistry([
-  [TIER,tierHistorySnapshot],
-  [CIRCLE,circleHistorySnapshot],
-  [BATTLE,battleHistorySnapshot],
-  [JOB_BATTLE,battleHistorySnapshot],
-  [NUMBER_CLASH,numberHistorySnapshot],
-  [FOUR,fourHistorySnapshot],
-  [WEREWOLF,wolfHistorySnapshot],
-  [MEMORY_BATTLE,memoryHistorySnapshot],
-  [ADVANCED_MEMORY_BATTLE,memoryHistorySnapshot],
+  [TIER,{snapshot:tierHistorySnapshot,canRead:record=>Array.isArray(record.tiers) && Array.isArray(record.cards) && Array.isArray(record.players) && record.players.length > 0 && record.result}],
+  [CIRCLE,{snapshot:circleHistorySnapshot,canRead:record=>Array.isArray(record.board?.players)}],
+  [BATTLE,{snapshot:battleHistorySnapshot,canRead:battleRecord}],
+  [JOB_BATTLE,{snapshot:battleHistorySnapshot,canRead:battleRecord}],
+  [NUMBER_CLASH,{snapshot:numberHistorySnapshot,canRead:rankingRecord}],
+  [FOUR,{snapshot:fourHistorySnapshot,canRead:record=>Array.isArray(record.board) && record.pieces && record.settings}],
+  [WEREWOLF,{snapshot:wolfHistorySnapshot,canRead:record=>Array.isArray(record.roster) && record.roles && record.scores}],
+  [MEMORY_BATTLE,{snapshot:memoryHistorySnapshot,canRead:rankingRecord}],
+  [ADVANCED_MEMORY_BATTLE,{snapshot:memoryHistorySnapshot,canRead:rankingRecord}],
 ]);

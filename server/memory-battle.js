@@ -205,14 +205,6 @@ export function advanceMemoryBattle(round,now,departed,random = Math.random) {
   }
   if (round.phase === 'reveal') {
     const {kind,until,damage} = round.effect;
-    // A room may already be displaying the decisive flip when the worker is updated.
-    if (round.winner !== null && !round.finalBoard) {
-      const flip = round.open.at(-1);
-      const highlight = kind === 'trap' ? [flip] :
-      kind === 'bonus' ? [...round.special.pair,flip] : round.open;
-      captureMemoryResult(round,highlight,Boolean(round.effect.specialWin));
-      round.version++;
-    }
     if (now < until) return;
     if (round.special && kind === 'pair') {
       if (departed.has(actor(round))) {

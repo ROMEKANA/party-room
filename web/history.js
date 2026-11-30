@@ -1,4 +1,4 @@
-import {GAMES,TIER} from './games.js';
+import {GAMES} from './games.js';
 import {button,el} from './board.js';
 import {historyCount} from './history-display.js';
 import {historyHandlers} from './history-handlers.js';
@@ -13,7 +13,7 @@ export function historyList(body,records,select,scrollTop) {
     const row = button('',()=>select(record.id,list.scrollTop),'history-item control');
     const timestamp = el('time','history-time',time.format(record.endedAt));
     timestamp.dateTime = new Date(record.endedAt).toISOString();
-    const id = record.gameId ?? TIER;
+    const id = record.gameId;
     const title = Object.hasOwn(GAMES,id) ? GAMES[id].title : '未対応のゲーム';
     const {icon = '',topic = title,meta = historyCount(record),showGame = true} =
       historyHandlers.get(id)?.list(record) ?? {showGame:false};
@@ -27,7 +27,7 @@ export function historyList(body,records,select,scrollTop) {
 }
 
 export function historyDetail(body,record,me,card,selectCard,selectedPlayer,selectPlayer) {
-  const handler = historyHandlers.get(record.gameId ?? TIER);
+  const handler = historyHandlers.get(record.gameId);
   if (handler) handler.detail(body,record,{me,card,selectCard,selectedPlayer,selectPlayer});
   else body.append(el('p','dialog-copy','このゲームの対戦履歴の詳細には対応していません。'));
 }

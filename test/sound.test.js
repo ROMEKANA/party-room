@@ -110,3 +110,17 @@ test('再開を拒否された場合や音声APIが使えない場合も操作�
   ({sound} = await setup());
   assert.doesNotThrow(()=>sound.playSound('open'));
 });
+
+test('a result takes priority over local taps and is stopped on screen change',async()=>{
+  const {AudioContext,started,disconnected} = fakeAudio();
+  const {sound} = await setup({AudioContext});
+  const slowReply = sound.prepareSound('confirm');
+  sound.playSound('finish',false,sound.RESULT_SOUND);
+  sound.playSound('select');
+  slowReply();
+  assert.deepEqual(started,[523,659,784,1047]);
+  sound.discardSounds();
+  assert.deepEqual(disconnected,started);
+  sound.playSound('select');
+  assert.equal(started.at(-1),740);
+});

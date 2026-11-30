@@ -2,8 +2,8 @@ import {action,checkScope} from './game.js';
 import {readHistory} from './history.js';
 import {GameError, HEARTBEAT_MS, connected, departedPlayers, isExpired, join, playing, reconcile, requireGame} from './room.js';
 import {update} from './store.js';
-import {BATTLE,JOB_BATTLE,GAME_IDS,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,isBattle,isMemoryBattle} from '../web/games.js';
-import {VERSION,newerVersion} from '../web/version.js';
+import {GAME_IDS,FOUR,NUMBER_CLASH,TIER,WEREWOLF,isBattle,isMemoryBattle} from '../web/games.js';
+import {VERSION,newerVersion,validVersion} from '../web/version.js';
 import {visible} from './visibility.js';
 import {advanceBattle} from './battle.js';
 import {advanceNumberClash} from './number-clash.js';
@@ -22,20 +22,19 @@ function progressTurn(s,now) {
   else advanceBattle(s.round,now,departed);
 }
 
+// The immediately preceding release uses the same live match protocol.
+const MIN_PROTOCOL_VERSION = '9.1.2';
+
 const json = (value,status = 200) => Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 export async function api(request, db, now = Date.now()) {
   const {pathname:path,searchParams} = new URL(request.url);
   const clientVersion = request.headers.get('X-App-Version');
-  const unsupported = (game,jobRulesVersion = '5.0.0') => (game === ADVANCED_MEMORY_BATTLE && (!clientVersion || newerVersion('9.0.0',clientVersion))) ||
-    (game === MEMORY_BATTLE && (!clientVersion || newerVersion('8.0.0',clientVersion))) ||
-    (game === WEREWOLF && (!clientVersion || newerVersion('7.0.0',clientVersion))) ||
-    (game === JOB_BATTLE && (!clientVersion || newerVersion(jobRulesVersion,clientVersion))) ||
-    (game === BATTLE && clientVersion && newerVersion('3.0.0',clientVersion)) ||
-    (game === NUMBER_CLASH && (!clientVersion || newerVersion('5.0.0',clientVersion))) ||
-    (game === FOUR && (!clientVersion || newerVersion('5.2.0',clientVersion)));
+  const protocolOutdated = !validVersion(clientVersion) || newerVersion(MIN_PROTOCOL_VERSION,clientVersion);
+  const updateRequired = ()=>new GameError('アプリを更新してください。',409,'updateRequired');
   try {
     if (path === '/api/version' && request.method === 'GET') return json({version:VERSION});
     if (path === '/api/join' && request.method === 'POST') {
+      if (protocolOutdated) throw updateRequired();
       const {name,avatarId} = await body(request);
       const token = request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9-]{36})$/i)?.[1];
       const updated = await update(db,s => {
@@ -44,7 +43,7 @@ export async function api(request, db, now = Date.now()) {
         progressTurn(s,now);
         return {id:p.id,token:p.token,wolfRecovery:p.wolfRecovery,pruneHistory:true};
       },now);
-      return reply(updated,updated.result.id,now,unsupported,{token:updated.result.token,wolfRecovery:updated.result.wolfRecovery});
+      return reply(updated,updated.result.id,now,{token:updated.result.token,wolfRecovery:updated.result.wolfRecovery});
     }
     const isAction = path === '/api/action' && request.method === 'POST';
     const history = path.match(/^\/api\/history(?:\/([a-f0-9-]{36}))?$/i);
@@ -52,6 +51,7 @@ export async function api(request, db, now = Date.now()) {
     if (!isAction && !isHistory && !(path === '/api/state' && request.method === 'GET')) {
       return json({error:'操作が見つかりません。'},404);
     }
+    if (protocolOutdated && (isAction || isHistory)) throw updateRequired();
     const a = isAction ? await body(request) : null;
     const token = request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9-]{36})$/i)?.[1];
     requireGame(token,'名前を入力して参加してください。',401,'disconnected');
@@ -70,15 +70,13 @@ export async function api(request, db, now = Date.now()) {
       if (isAction) {
         requireGame(typeof a.id === 'string' && /^[a-f0-9-]{36}$/i.test(a.id),'操作IDが無効です。',400);
         if (!p.last.includes(a.id)) {
-          if (unsupported(s.game,s.round?.jobRulesVersion)) {
-            return {error:new GameError('アプリを更新してください。',409,'updateRequired')};
+          if (!playing(s) && a.type !== 'leave' && newerVersion(VERSION,clientVersion)) {
+            return {error:updateRequired()};
           }
           const resetHistory = a.type === 'resetHistory' || a.type === 'resetWolfHistory';
           const resetWolfPoints = a.type === 'resetWolfPoints';
           if (resetHistory || resetWolfPoints) {
             checkScope(s,a);
-            requireGame(playing(s) || (clientVersion ? !newerVersion(VERSION,clientVersion) : a.scope !== undefined),
-              'アプリを更新してください。',409,'updateRequired');
             requireGame(s.host === p.id,'履歴をリセットできるのはホストです。',403,'forbidden');
             const wolfReset = a.type!=='resetHistory' || s.game===WEREWOLF || s.game===null;
             requireGame(!wolfReset || s.game!==WEREWOLF || !playing(s),'人狼ゲームの対戦中は消去できません。');
@@ -88,7 +86,7 @@ export async function api(request, db, now = Date.now()) {
             if (resetHistory && wolfReset) delete s.wolfLatestEndedAt;
           } else {
             try {
-              action(s,p,a,now,clientVersion);
+              action(s,p,a,now);
             } catch (error) {
               if (!['battleMove','numberCard','fourColumn','memoryCard',...WOLF_OPERATIONS].includes(a.type) || !(error instanceof GameError)) throw error;
               // A late or invalid action can still move a deadline forward for everyone.
@@ -111,17 +109,19 @@ export async function api(request, db, now = Date.now()) {
       const record = await readHistory(db,now,history[1] ?? null,state.common.historyMinutes,
         game === 'all' ? null : game ?? state.game);
       if (!record) return json({error:'この履歴は削除されたか、表示期限が過ぎました。',code:'historyExpired'},404);
-      if (!history[1]) return json({at:now,record:record.filter(item=>!unsupported(item.gameId,item.jobRulesVersion))});
-      if (unsupported(record.gameId,record.jobRulesVersion)) return json({error:'アプリを更新してください。',code:'updateRequired'},409);
       return json({at:now,record});
     }
     if (a?.type === 'leave') return json({ok:true});
     const online = onlineMask(updated.state,now);
-    if (!isAction && request.headers.get('X-Room-Revision') === String(updated.revision) &&
+    if (!protocolOutdated && !isAction && request.headers.get('X-Room-Revision') === String(updated.revision) &&
         request.headers.get('X-Room-Online') === online) {
       return json({revision:updated.revision,at:now,version:VERSION,unchanged:true});
     }
-    return reply(updated,id,now,unsupported);
+    if (protocolOutdated) {
+      // A minimal lobby view lets cached clients notice the new version.
+      updated.state = {...updated.state,game:null,selectedGame:TIER,round:null};
+    }
+    return reply(updated,id,now);
   } catch (error) {
     if (error instanceof GameError) return json({error:error.message,code:error.code},error.status);
     console.error('Tier Studio request failed',error);
@@ -140,17 +140,6 @@ async function body(request) {
 function onlineMask(state,now) {
   return String(connected(state,now).reduce((mask,p)=>mask | (1 << p.color),0));
 }
-function reply({state,revision},id,now,unsupported,extra={}) {
-  const view = visible(state,id,now);
-  if (unsupported(view.game,state.round?.jobRulesVersion)) {
-    Object.assign(view,{game:null,round:null,playing:false});
-    delete view.battle;
-    if (view.numberSettings || view.fourSettings || view.wolfSettings || view.memorySettings) delete view.roundPlayers;
-    delete view.numberSettings;
-    delete view.fourSettings;
-    delete view.wolfSettings;
-    delete view.memorySettings;
-  }
-  if (unsupported(view.selectedGame)) view.selectedGame = TIER;
-  return json({revision,at:now,version:VERSION,online:onlineMask(state,now),state:view,...extra});
+function reply({state,revision},id,now,extra={}) {
+  return json({revision,at:now,version:VERSION,online:onlineMask(state,now),state:visible(state,id,now),...extra});
 }

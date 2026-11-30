@@ -8,7 +8,8 @@ import {placementProblem,remainingCards} from './placement.js';
 import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
 import {trackViewport} from './layout.js';
 import {VERSION} from './version.js';
-import {soundEnabled,setSoundEnabled} from './sound.js';
+import {discardSounds,playSound,prepareSound,PUBLIC_SOUND,RESULT_SOUND,soundEnabled,setSoundEnabled} from './sound.js';
+import {actionSound,isCurrentAction,publicSound} from './game-sounds.js';
 import {lobby} from './party.js';
 import {circlePlay,circleSettings} from './circle.js';
 import {battlePlayerMark,battleSettings,battleUI} from './battle.js';
@@ -27,16 +28,23 @@ const memory = memoryBattleUI();
 const werewolf = werewolfUI();
 let wolfRoster;
 let ownBoardRound, ownCardsHidden = false;
-const panel = dialogs(()=>state,(...args)=>sync.send(...args),(id,game)=>sync.history(id,game));
-const sync = connect((next,previous) => {
+const panel = dialogs(()=>state,send,(id,game)=>sync.history(id,game));
+const sync = connect((next,previous,fresh) => {
+  if (next.scope !== previous?.scope || next.game !== previous?.game || next.me !== previous?.me) discardSounds();
   state = next;
   if (!previous || next.round?.id !== previous.round?.id || next.round?.version !== previous.round?.version ||
       next.round?.draftRevision !== previous.round?.draftRevision ||
       $('notice').dataset.connection === 'true') notice('');
   render();
+  if (fresh) {
+    const cue = publicSound(next,previous);
+    if (cue) playSound(cue,false,['finish','draw','specialWin'].includes(cue) ? RESULT_SOUND : PUBLIC_SOUND);
+  }
 }, (message,network) => {
+  if (network) discardSounds();
   if (network || !panel.error(message)) notice(message,network);
 }, message => {
+  discardSounds();
   if (state) picker.select(resolveAvatarId(storedAvatarId()));
   state = null;
   $('join-error').textContent = message;
@@ -64,6 +72,15 @@ soundToggle.onclick = ()=>{
   paintSoundToggle();
 };
 paintSoundToggle();
+async function send(type,fields = {},base = state?.round) {
+  const game = state?.game;
+  const kind = actionSound(game,type);
+  const confirm = kind && prepareSound(kind);
+  const accepted = await sync.send(type,fields,base);
+  if (accepted && confirm && isCurrentAction(game,type,fields,base,state)) confirm();
+  return accepted;
+}
+
 function notice(message,network = false) {
   $('notice').dataset.connection = String(network);
   $('notice').textContent = message;
@@ -207,7 +224,7 @@ function render() {
     lastScreen = '';
     const root = $('party');
     root.className = 'game-layout party-screen wolf-screen';
-    werewolf.render(root,s,(...args)=>sync.send(...args),sync.serverNow,panel.open);
+    werewolf.render(root,s,send,sync.serverNow,panel.open);
     panel.render();
     return;
   }
@@ -217,7 +234,6 @@ function render() {
       lastScreen = key;
       renderRoomPlayers(s);
       const root = $('party');
-      const send = (...args)=>sync.send(...args);
       if (memoryBoard) {
         root.className = 'game-layout party-screen memory-screen';
         if (root.dataset.memoryMatch !== r.id) root.replaceChildren();
@@ -308,7 +324,7 @@ function render() {
     board(consensusResult ? {...s,round:{...r,cards:consensusBoard(r,resultPlayer)}} : s,card=>{
       const live = state.round;
       if (live?.mode===2 && live.canPlace && live.cards.some(c=>c.id===card.id&&c.placed)) {
-        sync.send('select',{card:card.id},live);
+        send('select',{card:card.id},live);
       } else if (live?.mode===4 && live.canPlace) panel.open('move',{card});
       else panel.open('preview',{card});
     });
@@ -355,7 +371,7 @@ function deck(s,ownBoard,hideCards) {
     choices.classList.add('actions');
     return control;
   };
-  const send = (type,fields={})=>sync.send(type,fields,r);
+  const act = (type,fields={})=>send(type,fields,r);
   const fullBoard = (r?.mode===2 || r?.mode===4) &&
     (['attemptResult','result'].includes(r.phase) || (r.phase==='placement' && r.cards.filter(c=>c.placed).length===r.total));
   $('deck').classList.toggle('full-board',fullBoard);
@@ -369,9 +385,9 @@ function deck(s,ownBoard,hideCards) {
   };
   const nextRound = () => {
     if (host) {
-      add('もう一度遊ぶ',()=>send('start'),'primary').disabled=Boolean(s.startProblem);
-      add('設定に戻る',()=>send('backSettings'));
-      add('ロビーに戻る',()=>send('lobby'));
+      add('もう一度遊ぶ',()=>act('start'),'primary').disabled=Boolean(s.startProblem);
+      add('設定に戻る',()=>act('backSettings'));
+      add('ロビーに戻る',()=>act('lobby'));
     }
   };
   choices.classList.remove('actions');
@@ -379,7 +395,7 @@ function deck(s,ownBoard,hideCards) {
   if (!r) {
     label('待機中');
     line(s.startProblem || (host?'準備ができたらゲームを開始できます。':'ホストがゲームを開始します。'));
-    if (host) add('ゲーム開始',()=>send('start'),'primary').disabled=Boolean(s.startProblem);
+    if (host) add('ゲーム開始',()=>act('start'),'primary').disabled=Boolean(s.startProblem);
   } else if (r.phase==='topic') {
     label('お題');
     line(r.setter+'さんがお題を選んでいます。');
@@ -411,7 +427,7 @@ function deck(s,ownBoard,hideCards) {
     if (r.canPlace && r.current) {
       for (const tier of s.tiers) {
         const b = button(tier,()=>{
-          send(r.mode===1?'propose':'place',{tier,card:r.current.id});
+          act(r.mode===1?'propose':'place',{tier,card:r.current.id});
         },'choice');
         b.style.setProperty('--tier',COLORS[tier]);
         b.setAttribute('aria-label',tier+'に配置');
@@ -428,12 +444,12 @@ function deck(s,ownBoard,hideCards) {
     const f=r.feedback;
     label(f.correct?'正解！':'不正解');
     line(f.word+' · 提案 '+f.tier+(f.answer?' ／ 正解 '+f.answer:' ／ 同じカードで再挑戦'));
-    if (host) add(r.fixed===r.total?'結果へ':f.answer?'次へ':'再挑戦',()=>send('next'),'primary');
+    if (host) add(r.fixed===r.total?'結果へ':f.answer?'次へ':'再挑戦',()=>act('next'),'primary');
   } else if (r.phase==='attemptResult') {
     label(r.target==null?'回答の判定':'目標正答率に届きませんでした');
     line(r.target==null ? `正解は ${r.feedback.score} / ${r.total} 枚 · 提出 ${r.attempts} 回`
       : resultSummary({...r,correctCount:r.feedback.score}));
-    if (host) add(r.feedback.done?'結果へ':'再挑戦',()=>send('next'),'primary');
+    if (host) add(r.feedback.done?'結果へ':'再挑戦',()=>act('next'),'primary');
   } else if (r.phase==='oral') {
     label('口頭で回答');
     line(r.parent+'さんがTier表からお題を当てます。');

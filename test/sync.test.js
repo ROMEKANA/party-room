@@ -72,3 +72,57 @@ test('an update waits for the final result, reloads once and rejoins by name',as
   assert.equal(session.getItem('tier-studio-session'),'new-session');
   assert.equal(session.getItem('party-room-refresh'),undefined);
 });
+
+test('synchronization suppresses audio until the first current response after entering or resuming',async t=>{
+  const timers = new Map();
+  const document = Object.assign(new EventTarget(),{hidden:false});
+  const window = new EventTarget();
+  const eligible = [];
+  let revision = 0, fail = false, waiting;
+  const browser = {
+    document,window,
+    sessionStorage:{getItem:key=>key === 'tier-studio-session' ? 'test-session' : null},
+    localStorage:{getItem(){throw new Error('storage unavailable');}},
+    setTimeout:callback=>{const key = Symbol(); timers.set(key,callback); return key;},
+    clearTimeout:key=>timers.delete(key),
+    fetch:async()=>{
+      if (fail) throw new Error('offline');
+      if (waiting) await waiting;
+      revision++;
+      return Response.json({revision,at:revision,version:VERSION,online:'1',
+        state:{game:'tier',playing:true,round:{id:'match',version:revision}}});
+    },
+  };
+  for (const [key,value] of Object.entries(browser)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
+    t.after(()=>before ? Object.defineProperty(globalThis,key,before) : delete globalThis[key]);
+  }
+  connect((next,previous,fresh)=>eligible.push(fresh),()=>{},()=>{},()=>{});
+  await Promise.resolve();
+  const poll = ()=>{
+    const [key,callback] = timers.entries().next().value;
+    timers.delete(key);
+    return callback();
+  };
+  await poll();
+  await poll();
+  fail = true;
+  await poll();
+  fail = false;
+  await poll();
+  await poll();
+  let complete;
+  waiting = new Promise(resolve=>{complete = resolve;});
+  const oldPoll = poll();
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  complete();
+  waiting = null;
+  await oldPoll;
+  await poll();
+  await poll();
+  assert.deepEqual(eligible,[false,true,false,true,false,false,true]);
+});

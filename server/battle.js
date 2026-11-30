@@ -1,5 +1,5 @@
 import {ACTIONS,BATTLE_CHOICES,BOSS_STATS,actionCost,actionTargets,areEnemies,attackDamage,availableActions,canUseAction,energyLimit} from '../web/battle-rules.js';
-import {FAMILIAR,JOBS,JOB_BATTLE_FIXED,JOB_CANDIDATE_COUNT,NEW_BATTLE_JOBS_VERSION} from '../web/battle-jobs.js';
+import {FAMILIAR,JOBS,JOB_BATTLE_FIXED,JOB_CANDIDATE_COUNT} from '../web/battle-jobs.js';
 import {shuffle} from './draw.js';
 import {requireGame} from './room.js';
 import {acceptsTimedMove,advanceTimedSelection,allTimedPlayersReady,beginTimedTurn,recordTimedMove,turnGrace} from './timed-turn.js';
@@ -54,7 +54,6 @@ export function startBattle(ids, settings, teams, now, withJobs = false, timing)
   };
   if (withJobs) {
     match.withJobs = true;
-    match.jobRulesVersion = NEW_BATTLE_JOBS_VERSION;
     match.phase = 'jobs';
     match.moves = {};
     match.jobDraft = ids.map(() => ({candidates:shuffle(Object.keys(JOBS)).slice(0,JOB_CANDIDATE_COUNT),chosen:null}));
@@ -332,9 +331,9 @@ export function battleView(round, id, roster = []) {
 
 export function battleHistorySnapshot(round,roster) {
   const {settings,players,boss,previous} = battleView(round,null);
-  const {turn,outcome,jobRulesVersion} = round;
+  const {turn,outcome} = round;
   return {
-    overview:{mode:settings.mode,turn,outcome,...(jobRulesVersion ? {jobRulesVersion} : {})},
+    overview:{mode:settings.mode,turn,outcome},
     details:{settings,players,boss,previous,roster},
   };
 }
