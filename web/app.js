@@ -5,7 +5,7 @@ import {PLAYER_NAME_ERROR,normalizePlayerName,resolveAvatarId,validPlayerName} f
 import {avatarPicker,renderPlayers} from './player-display.js';
 import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {placementProblem,remainingCards} from './placement.js';
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
+import {isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
 import {trackViewport} from './layout.js';
 import {VERSION} from './version.js';
 import {discardSounds,playSound,prepareSound,PUBLIC_SOUND,RESULT_SOUND,soundEnabled,setSoundEnabled} from './sound.js';
@@ -13,6 +13,7 @@ import {actionSound,isCurrentAction,publicSound} from './game-sounds.js';
 import {lobby} from './party.js';
 import {circlePlay,circleSettings} from './circle.js';
 import {battlePlayerMark,battleSettings,battleUI} from './battle.js';
+import {blackWhiteWarUI,warResult,warSettings} from './black-white-war.js';
 import {numberClashUI,numberSettings} from './number-clash.js';
 import {fourPlayer,fourResult,fourSettings,fourUI} from './four.js';
 import {dialogs,tierSettings} from './dialogs.js';
@@ -23,6 +24,7 @@ let state = null, lastScreen = '', joining = false;
 let resultRound, resultPlayer;
 const battle = battleUI();
 const numberClash = numberClashUI();
+const war = blackWhiteWarUI();
 const four = fourUI();
 const memory = memoryBattleUI();
 const werewolf = werewolfUI();
@@ -154,7 +156,7 @@ function renderRoomPlayers(s,select) {
     const mark = fighter ? battlePlayerMark(round,fighter) : player.mark;
     const scores = round?.scores;
     const score = !spectator && scores && Object.hasOwn(scores,id) ? scores[id] : undefined;
-    const entry = {...player,roles,mark,score};
+    const entry = {...player,roles:game === BLACK_WHITE_WAR && round ? [] : roles,mark,score};
     if (game===WEREWOLF && round) return wolfPlayer(entry,round);
     if (isMemoryBattle(game) && round) {
       const finalPlayer = round.finalBoard?.players.find(p=>p.id === id);
@@ -194,6 +196,8 @@ function render() {
   if (!battleGame || !r) battle.reset();
   const numberGame = state?.game === NUMBER_CLASH;
   if (!numberGame || !r) numberClash.reset();
+  const warGame = state?.game === BLACK_WHITE_WAR;
+  if (!warGame || !state?.playing) war.reset();
   const fourGame = state?.game === FOUR;
   const memoryGame = isMemoryBattle(state?.game);
   const memoryBoard = memoryGame && r && (state.playing || r.finalBoard);
@@ -213,7 +217,7 @@ function render() {
     return;
   }
   const s = state;
-  const watching = isBattle(s.game) && r ? !r.players.some(p=>p.id===s.me) :
+  const watching = warGame && r ? !r.ids.includes(s.me) : isBattle(s.game) && r ? !r.players.some(p=>p.id===s.me) :
     s.players.find(p=>p.id===s.me)?.spectator;
   if (wolfGame) {
     const roster = JSON.stringify([s.roundPlayers ?? s.players,s.host,s.me,r?.dead,r?.roles,r?.scores]);
@@ -250,6 +254,14 @@ function render() {
         panel.render();
         return;
       }
+      if (warGame && s.playing) {
+        root.className = 'game-layout party-screen war-screen';
+        if (root.dataset.warMatch !== r.id) root.replaceChildren();
+        root.dataset.warMatch = r.id;
+        war.render(root,s,send,sync.serverNow);
+        panel.render();
+        return;
+      }
       if (numberGame && s.playing) {
         root.className = 'game-layout party-screen number-screen';
         if (root.dataset.numberMatch !== r.id) root.replaceChildren();
@@ -258,11 +270,12 @@ function render() {
         panel.render();
         return;
       }
+      delete root.dataset.warMatch;
       delete root.dataset.numberMatch;
       delete root.dataset.fourMatch;
       delete root.dataset.memoryMatch;
       root.replaceChildren();
-      const roundClass = battleGame?'battle-screen':numberGame?'number-results':fourGame?'four-results':memoryGame?'memory-results':'circle-screen';
+      const roundClass = battleGame?'battle-screen':numberGame?'number-results':warGame?'war-results':fourGame?'four-results':memoryGame?'memory-results':'circle-screen';
       root.className = 'game-layout party-screen '+(!s.game?'lobby-screen':r?roundClass:'setup-screen');
       if (!s.game) lobby(root,s,send,(...args)=>panel.open(...args));
       else {
@@ -274,6 +287,9 @@ function render() {
         if (battleGame) {
           if (r) battle.render(root,s,send,sync.serverNow,panel.open);
           else battleSettings(root,s,send);
+        } else if (warGame) {
+          if (r) warResult(root,r);
+          else warSettings(root,s,send);
         } else if (numberGame) {
           if (r) numberClash.render(root,s,send,sync.serverNow);
           else numberSettings(root,s,send);

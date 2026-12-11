@@ -1,4 +1,4 @@
-import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,GAME_IDS} from './games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR} from './games.js';
 import {VERSION} from './version.js';
 
 const legacyReleases = [
@@ -82,8 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'全ゲームに効果音を追加',changes:[
-    {description:'全ゲームに効果音を追加しました。',gameIds:GAME_IDS},
+  {version:VERSION,title:'「白黒戦争」を追加',changes:[
+    {description:'1〜8の白黒札を使う1対1の読み合いを追加しました。交互・同時伏せを選べ、全8回を終えると数字が一斉に公開されます。',gameIds:[BLACK_WHITE_WAR]},
+  ]},
+  {version:'9.2.0',title:'全ゲームに効果音を追加',changes:[
+    {description:'全ゲームに効果音を追加しました。',gameIds:[TIER,CIRCLE,BATTLE,JOB_BATTLE,NUMBER_CLASH,WEREWOLF,FOUR,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE]},
   ]},
   {version:'9.1.2',title:'神経衰弱の終了画面と共通画面を改善',changes:[
     {description:'勝利が決まると、同じ盤面ですべてのカードと罠を公開し、決着カードを強調します。対戦履歴でも最終盤面を確認できます。',gameIds:[MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE]},
@@ -132,8 +135,8 @@ const releases = [
   {version:'5.1.0',title:'プレイヤーアイコンと表示UIを刷新',changes:[
     {description:'10種類のイラストから、入室前にプレイヤーアイコンを選べるようにしました。',gameIds:[]},
     {description:'新規入室時の名前は最大8文字になりました。',gameIds:[]},
-    {description:'プレイヤー名とホスト・親などの属性を、画面の広さに合わせて読みやすく表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR && id!==WEREWOLF && id!==MEMORY_BATTLE && id!==ADVANCED_MEMORY_BATTLE)},
-    {description:'全ゲームのプレイヤー表示を統一し、行動済みのチェックはアイコンの右下に表示します。',gameIds:GAME_IDS.filter(id=>id!==FOUR && id!==WEREWOLF && id!==MEMORY_BATTLE && id!==ADVANCED_MEMORY_BATTLE)},
+    {description:'プレイヤー名とホスト・親などの属性を、画面の広さに合わせて読みやすく表示します。',gameIds:[TIER,CIRCLE,BATTLE,JOB_BATTLE,NUMBER_CLASH,WEREWOLF,FOUR,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE].filter(id=>id!==FOUR && id!==WEREWOLF && id!==MEMORY_BATTLE && id!==ADVANCED_MEMORY_BATTLE)},
+    {description:'全ゲームのプレイヤー表示を統一し、行動済みのチェックはアイコンの右下に表示します。',gameIds:[TIER,CIRCLE,BATTLE,JOB_BATTLE,NUMBER_CLASH,WEREWOLF,FOUR,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE].filter(id=>id!==FOUR && id!==WEREWOLF && id!==MEMORY_BATTLE && id!==ADVANCED_MEMORY_BATTLE)},
   ]},
   {version:'5.0.0',title:'『ナンバークラッシュ』を追加',changes:[
     {description:'2〜6人で、手札から数字カードを同時に出す心理戦を遊べます。手札は9枚・12枚・15枚から選べます。',gameIds:[NUMBER_CLASH]},

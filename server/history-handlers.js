@@ -1,9 +1,10 @@
-import {ADVANCED_MEMORY_BATTLE,BATTLE,CIRCLE,FOUR,JOB_BATTLE,MEMORY_BATTLE,NUMBER_CLASH,TIER,WEREWOLF} from '../web/games.js';
+import {ADVANCED_MEMORY_BATTLE,BATTLE,BLACK_WHITE_WAR,CIRCLE,FOUR,JOB_BATTLE,MEMORY_BATTLE,NUMBER_CLASH,TIER,WEREWOLF} from '../web/games.js';
 import {historyRegistry} from '../web/history-registry.js';
 import {battleHistorySnapshot} from './battle.js';
 import {circleHistorySnapshot} from './circle.js';
 import {fourHistorySnapshot} from './four.js';
 import {memoryHistorySnapshot} from './memory-battle.js';
+import {canReadWarHistory,warHistorySnapshot} from './black-white-war.js';
 import {numberHistorySnapshot} from './number-clash.js';
 import {tierHistorySnapshot} from './tier-history.js';
 import {wolfHistorySnapshot} from './werewolf.js';
@@ -16,6 +17,7 @@ export const historyHandlers = historyRegistry([
   [CIRCLE,{snapshot:circleHistorySnapshot,canRead:record=>Array.isArray(record.board?.players)}],
   [BATTLE,{snapshot:battleHistorySnapshot,canRead:battleRecord}],
   [JOB_BATTLE,{snapshot:battleHistorySnapshot,canRead:battleRecord}],
+  [BLACK_WHITE_WAR,{snapshot:warHistorySnapshot,canRead:canReadWarHistory}],
   [NUMBER_CLASH,{snapshot:numberHistorySnapshot,canRead:rankingRecord}],
   [FOUR,{snapshot:fourHistorySnapshot,canRead:record=>Array.isArray(record.board) && record.pieces && record.settings}],
   [WEREWOLF,{snapshot:wolfHistorySnapshot,canRead:record=>Array.isArray(record.roster) && record.roles && record.scores}],

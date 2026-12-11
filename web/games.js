@@ -5,6 +5,7 @@ export const TIER = 'tier';
 export const CIRCLE = 'circle-cross';
 export const BATTLE = 'unknown-battle';
 export const JOB_BATTLE = 'job-battle';
+export const BLACK_WHITE_WAR = 'black-white-war';
 export const NUMBER_CLASH = 'number-clash';
 export const MEMORY_BATTLE = 'memory-battle';
 export const ADVANCED_MEMORY_BATTLE = 'advanced-memory-battle';
@@ -21,6 +22,7 @@ export const GAMES = {
   [FOUR]: {title:'せーので四目', min:2, max:4},
   [MEMORY_BATTLE]: {title:'バトル神経衰弱', min:2, max:10},
   [ADVANCED_MEMORY_BATTLE]: {title:'真・バトル神経衰弱', min:2, max:10},
+  [BLACK_WHITE_WAR]: {title:'白黒戦争', min:2, max:2},
 };
 export const GAME_IDS = Object.keys(GAMES);
 export const HISTORY_MINUTES = [30,60,120,180,300,1440];

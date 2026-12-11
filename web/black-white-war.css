@@ -1,0 +1,134 @@
+.war-art {
+  gap:9%;
+  background:#dce3de;
+}
+.war-art b {
+  width:32%;
+  aspect-ratio:1;
+  display:grid;
+  place-items:center;
+  border-radius:12%;
+  border:1px solid #202b26;
+  font-size:clamp(20px,7vw,48px);
+}
+.war-art b:first-child {transform:rotate(-9deg)}
+.war-art b:last-child {transform:rotate(9deg)}
+.war-black {background:#232624;color:#fff}
+.war-white {background:#fff;color:#232624}
+
+.war-board {--layout-gap:clamp(4px,1dvh,9px)}
+.war-counts {display:grid;gap:2px}
+.war-count {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:8px;
+  font-size:14px;
+  min-height:18px;
+}
+.war-count-name {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.war-chips {display:flex;align-items:center;gap:3px;flex:none}
+.war-chip {
+  display:block;
+  width:12px;
+  aspect-ratio:1;
+  border:1px solid #68746b;
+  border-radius:2px;
+}
+
+.war-arena {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);
+  align-items:center;
+}
+.war-faces {
+  grid-column:2;
+  justify-items:center;
+  display:grid;
+  gap:2px;
+}
+.war-card-label,.war-verdict {
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  line-height:1.2;
+}
+.war-card-label {font-size:13px}
+.war-verdict {font-size:14px}
+.war-card {
+  display:grid;
+  place-items:center;
+  box-sizing:border-box;
+  border:1px solid #657369;
+  border-radius:16%;
+  padding:0;
+  aspect-ratio:1;
+  font-weight:750;
+  line-height:1;
+}
+.war-faces .war-card {
+  width:min(100%,112px,max(22px,calc((100cqh - 62px) / 2)));
+  font-size:clamp(17px,5vw,38px);
+}
+.war-faces .war-card:not(.war-black,.war-white) {background:#e8ece4;border-style:dashed}
+.war-score {
+  grid-column:3;
+  justify-self:start;
+  width:min(100%,110px);
+  margin:0;
+  padding-left:4px;
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+.war-score div {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+.war-score dt {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.war-score dd {margin:0;font-weight:750}
+
+.war-controls {
+  display:grid;
+  gap:6px;
+  justify-items:center;
+}
+.war-controls[hidden] {display:none}
+.war-hand {
+  --war-hand-card:clamp(32px,min(9dvh,17vw),68px);
+  display:grid;
+  grid-template-columns:repeat(4,var(--war-hand-card));
+  gap:5px;
+}
+.war-hand .war-card {width:100%;font-size:clamp(17px,5vw,29px)}
+.war-hand .war-card:disabled {opacity:.72}
+.war-hand .war-used:disabled {opacity:1;background:#d8dbd6;color:#5b655e;border-color:#8d968e}
+.war-hand .war-blocked:disabled {opacity:.5;border-style:dashed}
+.war-card.war-selected {outline:3px solid #206bce;outline-offset:0}
+.war-controls .primary {width:min(100%,290px);padding:9px 12px;font-size:14px}
+
+.war-results {justify-content:center}
+.war-result {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:clamp(3px,1dvh,10px);
+}
+.war-result-summary {display:grid;gap:1px;text-align:center;font-size:14px;overflow-wrap:anywhere}
+.war-result-summary strong {font-size:clamp(18px,4.6vw,28px)}
+.war-result-table {
+  margin:0 auto;
+  width:min(100%,480px);
+  border-collapse:collapse;
+  table-layout:fixed;
+  text-align:center;
+  font-size:14px;
+}
+.war-result-table :is(th,td) {padding:1px 2px;border-bottom:1px solid #dce1d6;overflow-wrap:anywhere}
+.war-result-table th:first-child {width:9%}
+.war-result-table th:last-child {width:42%}
+.war-result-table .war-card {width:clamp(18px,4.6dvh,36px);margin:auto}
+.war-special {background:#e3ebd9;font-weight:700}
+.war-special-label {display:inline-block;font-size:12px}

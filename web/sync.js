@@ -176,7 +176,7 @@ export function connect(onState,onError,onClose,onUpdate) {
       }
     },
     async send(type,fields = {},base = state?.round) {
-      const independentMove = ['battleMove','fourColumn','memoryCard','numberCard'].includes(type);
+      const independentMove = ['battleMove','fourColumn','memoryCard','numberCard','warCard'].includes(type);
       if (!token || (!independentMove && pending) || (available() && !state?.playing && type !== 'leave')) return false;
       const g = generation, epoch = visibilityEpoch;
       if (!independentMove) pending = true;
@@ -198,7 +198,7 @@ export function connect(onState,onError,onClose,onUpdate) {
       } catch (error) {
         if (g !== generation) return false;
         if (error.code === 'disconnected') stop(error.message);
-        else if (independentMove && ['battleClosed','fourClosed','memoryClosed','numberClosed','stale'].includes(error.code)) schedule(0);
+        else if (independentMove && ['battleClosed','fourClosed','memoryClosed','numberClosed','warClosed','stale'].includes(error.code)) schedule(0);
         else if (error.code === 'updateRequired' || error.code === 'stale') {
           onError(error.message,false);
           schedule(0);

@@ -2,10 +2,11 @@ import {action,checkScope} from './game.js';
 import {readHistory} from './history.js';
 import {GameError, HEARTBEAT_MS, connected, departedPlayers, isExpired, join, playing, reconcile, requireGame} from './room.js';
 import {update} from './store.js';
-import {GAME_IDS,FOUR,NUMBER_CLASH,TIER,WEREWOLF,isBattle,isMemoryBattle} from '../web/games.js';
+import {GAME_IDS,BLACK_WHITE_WAR,FOUR,NUMBER_CLASH,TIER,WEREWOLF,isBattle,isMemoryBattle} from '../web/games.js';
 import {VERSION,newerVersion,validVersion} from '../web/version.js';
 import {visible} from './visibility.js';
 import {advanceBattle} from './battle.js';
+import {advanceWar} from './black-white-war.js';
 import {advanceNumberClash} from './number-clash.js';
 import {advanceFour} from './four.js';
 import {advanceMemoryBattle} from './memory-battle.js';
@@ -13,9 +14,10 @@ import {advanceMemoryBattle} from './memory-battle.js';
 import {advanceWerewolf,WOLF_OPERATIONS} from './werewolf.js';
 
 function progressTurn(s,now) {
-  if (!s.round || !(isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game))) return;
+  if (!s.round || !(isBattle(s.game) || s.game === NUMBER_CLASH || s.game === BLACK_WHITE_WAR || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game))) return;
   const departed = departedPlayers(s);
   if (s.game === WEREWOLF) advanceWerewolf(s.round,now,departed);
+  else if (s.game === BLACK_WHITE_WAR) advanceWar(s.round,now,departed);
   else if (s.game === NUMBER_CLASH) advanceNumberClash(s.round,now,departed);
   else if (s.game === FOUR) advanceFour(s.round,now,departed);
   else if (isMemoryBattle(s.game)) advanceMemoryBattle(s.round,now,departed);
@@ -24,6 +26,10 @@ function progressTurn(s,now) {
 
 // The immediately preceding release uses the same live match protocol.
 const MIN_PROTOCOL_VERSION = '9.1.2';
+const WAR_PROTOCOL_VERSION = '10.0.0';
+const hideWar = (s,clientVersion) => newerVersion(WAR_PROTOCOL_VERSION,clientVersion) &&
+  (s.game === BLACK_WHITE_WAR || s.game === null && s.selectedGame === BLACK_WHITE_WAR);
+const lobbyView = s => ({...s,game:null,selectedGame:TIER,round:null});
 
 const json = (value,status = 200) => Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 export async function api(request, db, now = Date.now()) {
@@ -43,6 +49,7 @@ export async function api(request, db, now = Date.now()) {
         progressTurn(s,now);
         return {id:p.id,token:p.token,wolfRecovery:p.wolfRecovery,pruneHistory:true};
       },now);
+      if (hideWar(updated.state,clientVersion)) updated.state = lobbyView(updated.state);
       return reply(updated,updated.result.id,now,{token:updated.result.token,wolfRecovery:updated.result.wolfRecovery});
     }
     const isAction = path === '/api/action' && request.method === 'POST';
@@ -64,13 +71,13 @@ export async function api(request, db, now = Date.now()) {
       id = p.id;
       const wasPlaying = playing(s);
       progressTurn(s,now);
-      if (isAction && (s.game===WEREWOLF || isMemoryBattle(s.game)) && wasPlaying && !playing(s)) {
+      if (isAction && (s.game===WEREWOLF || s.game===BLACK_WHITE_WAR || isMemoryBattle(s.game)) && wasPlaying && !playing(s)) {
         return {error:new GameError('対戦が終了しました。結果画面を確認してください。',409,'stale')};
       }
       if (isAction) {
         requireGame(typeof a.id === 'string' && /^[a-f0-9-]{36}$/i.test(a.id),'操作IDが無効です。',400);
         if (!p.last.includes(a.id)) {
-          if (!playing(s) && a.type !== 'leave' && newerVersion(VERSION,clientVersion)) {
+          if (a.type !== 'leave' && (hideWar(s,clientVersion) || !playing(s) && newerVersion(VERSION,clientVersion))) {
             return {error:updateRequired()};
           }
           const resetHistory = a.type === 'resetHistory' || a.type === 'resetWolfHistory';
@@ -88,7 +95,7 @@ export async function api(request, db, now = Date.now()) {
             try {
               action(s,p,a,now);
             } catch (error) {
-              if (!['battleMove','numberCard','fourColumn','memoryCard',...WOLF_OPERATIONS].includes(a.type) || !(error instanceof GameError)) throw error;
+              if (!['battleMove','numberCard','fourColumn','memoryCard','warCard',...WOLF_OPERATIONS].includes(a.type) || !(error instanceof GameError)) throw error;
               // A late or invalid action can still move a deadline forward for everyone.
               return {error};
             }
@@ -113,13 +120,14 @@ export async function api(request, db, now = Date.now()) {
     }
     if (a?.type === 'leave') return json({ok:true});
     const online = onlineMask(updated.state,now);
-    if (!protocolOutdated && !isAction && request.headers.get('X-Room-Revision') === String(updated.revision) &&
+    const warHidden = hideWar(updated.state,clientVersion);
+    if (!protocolOutdated && !warHidden && !isAction && request.headers.get('X-Room-Revision') === String(updated.revision) &&
         request.headers.get('X-Room-Online') === online) {
       return json({revision:updated.revision,at:now,version:VERSION,unchanged:true});
     }
-    if (protocolOutdated) {
+    if (protocolOutdated || warHidden) {
       // A minimal lobby view lets cached clients notice the new version.
-      updated.state = {...updated.state,game:null,selectedGame:TIER,round:null};
+      updated.state = lobbyView(updated.state);
     }
     return reply(updated,id,now);
   } catch (error) {

@@ -7,8 +7,10 @@ import {mode23} from './mode23.js';
 import {act as circleAction,startCircle} from './circle.js';
 import {shuffle} from './draw.js';
 import {hasParent,startProblem} from '../web/config.js';
-import {JOB_BATTLE,isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,GAMES,HISTORY_MINUTES,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from '../web/games.js';
+import {JOB_BATTLE,isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,TIER,WEREWOLF,GAMES,HISTORY_MINUTES,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from '../web/games.js';
 import {battleSettings,battleStartProblem,startBattle,submitBattleMove,selectBattleJob} from './battle.js';
+import {startWar,submitWarCard,updateWarSettings} from './black-white-war.js';
+import {WAR_DEFAULTS} from '../web/black-white-war-rules.js';
 import {numberSettings,startNumberClash,submitNumberCard} from './number-clash.js';
 import {NUMBER_DEFAULTS} from '../web/number-clash-rules.js';
 import {fourSettings,startFour,submitFour} from './four.js';
@@ -112,6 +114,11 @@ export function action(s, p, a, now) {
     submitFour(r,p.id,a,now);
     return;
   }
+  if (s.game === BLACK_WHITE_WAR && a.type === 'warCard') {
+    requireGame(r && r.id === a.round,'対戦が切り替わりました。',409,'warClosed');
+    submitWarCard(r,p.id,a,now);
+    return;
+  }
   if (s.game === NUMBER_CLASH && a.type === 'numberCard') {
     requireGame(r && r.id === a.round,'対戦が切り替わりました。',409,'numberClosed');
     submitNumberCard(r,p.id,a,now);
@@ -128,12 +135,14 @@ export function action(s, p, a, now) {
       (a.type !== 'backSettings' || !playing(s)), '画面を移動できるのはホストです。');
     changeScreen(s,a.type === 'lobby' ? null : s.game);
   } else if (a.type === 'settings') {
-    requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) && !playing(s),
+    requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === BLACK_WHITE_WAR || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) && !playing(s),
       '設定変更は開始前か結果画面のホストのみです。');
     if (isBattle(s.game)) {
       s[battleStorage(s.game).settings] = battleSettings(battleRoster(s).settings,a.settings,gameMembers(s).slice(0,4).map(p => p.id),s.game === JOB_BATTLE);
     } else if (s.game === NUMBER_CLASH) {
       s.numberSettings = numberSettings({...NUMBER_DEFAULTS,...s.numberSettings},a.settings);
+    } else if (s.game === BLACK_WHITE_WAR) {
+      s.warSettings = updateWarSettings({...WAR_DEFAULTS,...s.warSettings},a.settings);
     } else if (s.game === WEREWOLF) {
       s.wolfSettings = updateWolfSettings(s.wolfSettings,a.settings,readyPlayers(s,now).length);
     } else if (s.game === FOUR) {
@@ -171,6 +180,8 @@ export function action(s, p, a, now) {
       s.round = startBattle(ids,settings,balanceTeams(ids,teams),now,s.game === JOB_BATTLE,s.common);
     } else if (s.game === NUMBER_CLASH) {
       s.round = startNumberClash(ids,{...NUMBER_DEFAULTS,...s.numberSettings},now,s.common);
+    } else if (s.game === BLACK_WHITE_WAR) {
+      s.round = startWar(ids,{...WAR_DEFAULTS,...s.warSettings},now,s.common);
     } else if (s.game === WEREWOLF) {
       s.round = startWerewolf(ids,wolfSettings(s.wolfSettings),now,s.common);
       for (const player of s.players) delete player.wolfRecovery;
@@ -190,7 +201,7 @@ export function action(s, p, a, now) {
     r.host = s.host;
     requireGame(['place','bid','pass','reveal','lose','next'].includes(a.type),'不明な操作です。',400);
     actCircle(r,p.id,a);
-  } else if (isBattle(s.game) || s.game === NUMBER_CLASH || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) {
+  } else if (isBattle(s.game) || s.game === NUMBER_CLASH || s.game === BLACK_WHITE_WAR || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) {
     requireGame(false,'不明な操作です。',400);
   } else {
     requireGame(r && (r.ids.includes(p.id) || (host && a.type === 'next')), '次のラウンドをお待ちください。');

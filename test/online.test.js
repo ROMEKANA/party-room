@@ -6,7 +6,7 @@ import worker from '../dist/server/index.js';
 import {releaseEntries} from '../web/release-data.js';
 import {VERSION} from '../web/version.js';
 import {PLAYER_AVATARS} from '../web/player-profile.js';
-import {BATTLE,JOB_BATTLE,FOUR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,GAMES,GAME_IDS} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,GAMES,GAME_IDS} from '../web/games.js';
 import {TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
 import {api} from '../server/api.js';
 import {shuffle} from '../server/draw.js';
@@ -1347,24 +1347,27 @@ test('version negotiation, strict screen scope and safe handling of stored legac
 
 test('update information keeps every past release and filters shared changes by game',()=>{
   const all = releaseEntries();
+  const soundsRelease = '9.2.0';
   const tier = releaseEntries('tier');
   const circle = releaseEntries('circle-cross');
   const avatarRelease = '5.1.0';
   const retainedTierReleases = all.filter(entry=>entry.version==='2.0.2' || /^([01]\.|2\.0\.[01]$)/.test(entry.version));
   const byVersion = Object.fromEntries(all.map(entry=>[entry.version,entry]));
-  assert.deepEqual(tier.map(entry=>entry.version),[VERSION,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
-  assert.deepEqual(circle.map(entry=>entry.version),[VERSION,avatarRelease,'2.0.2','2.0.0']);
-  assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),[VERSION,'6.1.1','6.1.0',avatarRelease,'3.0.0']);
-  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[VERSION,'9.1.0','6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
-  assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),[VERSION,'6.1.1',avatarRelease,'5.0.0']);
-  assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),[VERSION,'6.1.1','6.0.0']);
-  assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),[VERSION,'7.0.0']);
-  assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'9.1.2','8.0.0']);
-  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[VERSION,'9.1.2','9.1.1','9.0.0']);
-  assert.deepEqual(all.slice(0,18).map(entry=>entry.version),
-    [VERSION,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.equal(all[0].title,'全ゲームに効果音を追加');
-  assert.deepEqual(all[0].changes,[{description:'全ゲームに効果音を追加しました。',gameIds:GAME_IDS}]);
+  assert.deepEqual(tier.map(entry=>entry.version),[soundsRelease,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
+  assert.deepEqual(circle.map(entry=>entry.version),[soundsRelease,avatarRelease,'2.0.2','2.0.0']);
+  assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),[soundsRelease,'6.1.1','6.1.0',avatarRelease,'3.0.0']);
+  assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.0','6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
+  assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),[soundsRelease,'6.1.1',avatarRelease,'5.0.0']);
+  assert.deepEqual(releaseEntries(FOUR).map(entry=>entry.version),[soundsRelease,'6.1.1','6.0.0']);
+  assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),[soundsRelease,'7.0.0']);
+  assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.2','8.0.0']);
+  assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.2','9.1.1','9.0.0']);
+  assert.deepEqual(all.slice(0,19).map(entry=>entry.version),
+    [VERSION,soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.deepEqual(releaseEntries(BLACK_WHITE_WAR).map(entry=>entry.version),[VERSION]);
+  assert.equal(all[0].title,'「白黒戦争」を追加');
+  assert.equal(all[1].title,'全ゲームに効果音を追加');
+  assert.deepEqual(all[1].changes,[{description:'全ゲームに効果音を追加しました。',gameIds:GAME_IDS.filter(id=>id !== BLACK_WHITE_WAR)}]);
   assert.equal(byVersion['9.1.2'].title,'神経衰弱の終了画面と共通画面を改善');
   assert.deepEqual(byVersion['9.1.2'].changes.map(change=>change.gameIds),[[MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE],[],[]]);
   assert.equal(byVersion['9.1.1'].title,'「真・バトル神経衰弱」に効果音を追加');
@@ -2567,4 +2570,154 @@ test('advanced battle memory isolates settings, private information and results 
   assert.deepEqual((await host.history()).record,[]);
   await host.send('lobby');
   assert.equal((await choose(ADVANCED_MEMORY_BATTLE)).memorySettings.hp,500);
+});
+
+async function blackWhiteWar(settings = {}) {
+  const h = harness();
+  const host = await h.join('先住','rabbit');
+  const guest = await h.join('後住','wolf');
+  const viewer = await h.join('観戦');
+  await host.send('browse',{choice:BLACK_WHITE_WAR});
+  await host.send('choose',{choice:BLACK_WHITE_WAR});
+  assert.deepEqual((await host.state()).warSettings,
+    {mode:'alternate',oppositeOnly:false,seconds:20,revealMs:500,judgmentMs:1500});
+  assert.equal((await guest.send('settings',{settings:{seconds:null}})).status,409);
+  assert.equal((await host.send('settings',{settings:{revealMs:4}})).status,400);
+  assert.equal((await host.send('settings',{settings})).status,200);
+  assert.equal((await host.send('start')).status,200);
+  const fields = round=>({turn:round.turn,stage:round.stage,number:round.number});
+  const play = (player,round,card)=>player.send('warCard',{...fields(round),card},round);
+  return {...h,host,guest,viewer,play,fields};
+}
+
+test('sealed white and black war confirms once, publishes only colors, reveals eight rounds and stores one matching history',async()=>{
+  const h = await blackWhiteWar({mode:'sealed',oppositeOnly:true,seconds:null});
+  const {host,guest,viewer,play,fields} = h;
+  const opening = (await host.state()).round;
+  assert.deepEqual(opening.ids,[host.name,guest.name]);
+  assert.equal(opening.settings.oppositeOnly,true);
+  assert.equal((await viewer.state()).players.find(p=>p.id===viewer.name).spectator,true);
+  assert.equal((await play(host,opening,1)).code,'warClosed');
+  const legacy = await h.req('state',null,viewer.token,{'X-App-Version':'9.2.0'});
+  assert.equal(legacy.state.game,null);
+  assert.equal(legacy.state.round,null);
+  assert.equal(legacy.version,VERSION);
+
+  const guestCards = [8,3,2,5,4,7,6,1];
+  for (const [i,hostCard] of [1,2,3,4,5,6,7,8].entries()) {
+    h.advance(1000);
+    const baseline = (await viewer.state()).round;
+    assert.equal(baseline.number,i+1);
+    assert.equal(baseline.own,undefined);
+    assert.equal(baseline.unused,undefined);
+    assert.equal(baseline.legal,undefined);
+    assert.equal((await play(viewer,baseline,hostCard)).status,403);
+    const guestCard = guestCards[i];
+    if (i === 0) {
+      const state = await host.state();
+      const command = {id:crypto.randomUUID(),scope:state.scope,game:state.game,round:baseline.id,version:baseline.version,
+        type:'warCard',...fields(baseline),card:hostCard};
+      assert.equal((await h.req('action',command,host.token)).status,200);
+      assert.equal((await h.req('action',command,host.token)).status,200);
+      assert.equal((await play(host,baseline,2)).status,409);
+      for (const p of [guest,viewer]) {
+        const hidden = (await p.state()).round;
+        assert.deepEqual(hidden.colors,[null,null]);
+        assert.deepEqual(hidden.remaining,baseline.remaining);
+        assert.deepEqual(hidden.done,[host.name]);
+        assert.ok(!JSON.stringify(hidden).includes('special'));
+        assert.equal(hidden.rounds,undefined);
+      }
+      assert.equal((await host.state()).round.own,1);
+      assert.equal((await play(guest,baseline,guestCard)).status,200);
+    } else {
+      assert.equal((await play(host,{...baseline,number:i},hostCard)).status,409);
+      const confirmed = await Promise.all([play(host,baseline,hostCard),play(guest,baseline,guestCard)]);
+      assert.deepEqual(confirmed.map(entry=>entry.code ?? entry.status),[200,200]);
+    }
+    const closing = (await viewer.state()).round;
+    assert.equal(closing.phase,'closing');
+    assert.deepEqual(closing.remaining,baseline.remaining);
+    assert.deepEqual(closing.colors,[null,null]);
+    h.advance(800);
+    const reveal = (await viewer.state()).round;
+    assert.deepEqual(reveal.colors,[hostCard,guestCard].map(card=>card % 2 ? 'black' : 'white'));
+    assert.equal(reveal.phase,'reveal');
+    assert.deepEqual(reveal.wins,baseline.wins);
+    assert.equal(reveal.judgment,undefined);
+    h.advance(500);
+    const judgment = (await viewer.state()).round;
+    assert.equal(judgment.phase,'judgment');
+    assert.equal(judgment.wins[0]+judgment.wins[1]+judgment.draws,i+1);
+    assert.equal(judgment.rounds,undefined);
+    assert.equal(judgment.outcome,undefined);
+    assert.equal((await viewer.history()).record.length,0);
+    h.advance(1500);
+    if (i < 7) await viewer.state();
+  }
+
+  const finals = await Promise.all([host,guest,viewer].map(p=>p.state()));
+  assert.deepEqual(finals[0].round,finals[1].round);
+  assert.deepEqual(finals[0].round,finals[2].round);
+  const result = finals[0].round;
+  assert.equal(result.phase,'result');
+  assert.equal(result.rounds.length,8);
+  assert.deepEqual(result.rounds.filter(r=>r.special).map(r=>r.cards),[[1,8],[8,1]]);
+  assert.equal((await viewer.history()).record.length,1);
+  const history = (await viewer.history(result.id)).record;
+  assert.deepEqual(history.rounds,result.rounds);
+  assert.deepEqual(history.outcome,result.outcome);
+  assert.deepEqual(history.settings,result.settings);
+  assert.deepEqual(history.roster.map(p=>p.avatarId),['rabbit','wolf']);
+  assert.equal((await host.send('start')).status,200);
+  const rematch = (await host.state()).round;
+  assert.notEqual(rematch.id,result.id);
+  assert.equal(rematch.number,1);
+  assert.equal((await play(host,opening,1)).status,409);
+  assert.equal((await viewer.history()).record.length,1);
+});
+
+test('white and black war accepts packets in deadline grace, waits for a disconnected seat, and resumes or fills a departure',async()=>{
+  const {host,guest,viewer,play,...h} = await blackWhiteWar({mode:'sealed',seconds:1});
+  const base = (await viewer.state()).round;
+  h.advance(2000);
+  assert.equal((await play(host,base,8)).status,200);
+  h.advance(800);
+  assert.equal((await play(guest,base,2)).code,'warClosed');
+  assert.equal((await host.state()).round.own,8);
+  h.advance(500);
+  await viewer.state();
+  h.advance(1500);
+  await viewer.state();
+  await host.send('end');
+  await host.send('settings',{settings:{seconds:null}});
+  await host.send('start');
+  h.advance(16_000);
+  const grace = (await host.state()).round;
+  assert.equal(grace.phase,'select');
+  assert.deepEqual(grace.done,[]);
+  const resumed = await h.join(guest.name);
+  assert.equal((await guest.get()).status,401);
+  assert.equal((await play(resumed,grace,3)).status,200);
+  assert.equal((await play(host,grace,2)).status,200);
+  h.advance(800);
+  await host.state();
+  h.advance(500);
+  await host.state();
+  h.advance(1500);
+  await host.state();
+  await resumed.send('leave');
+  h.advance(1000);
+  const departed = (await host.state()).round;
+  assert.equal(departed.phase,'select');
+  assert.equal(departed.number,2);
+  assert.deepEqual(departed.done,[guest.name]);
+  assert.deepEqual(departed.colors,[null,null]);
+  const restored = await h.join(guest.name);
+  assert.ok(restored.token);
+  const restoredRound = (await restored.state()).round;
+  assert.ok(restoredRound.own && restoredRound.own !== 3);
+  assert.equal((await play(restored,restoredRound,3)).status,409);
+  assert.equal((await play(host,departed,4)).status,200);
+  assert.equal((await host.state()).round.phase,'closing');
 });

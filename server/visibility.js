@@ -3,10 +3,12 @@ import {currentInput, lifeStatus, orderedCards} from './round.js';
 import {consensusProgress,consensusView} from './consensus.js';
 import {currentCardId} from './placement.js';
 import {judgeId} from './mode23.js';
-import {isBattle,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from '../web/games.js';
+import {isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,TIER,WEREWOLF,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from '../web/games.js';
 import {currentStartProblem} from './game.js';
 import {view as circleView} from './circle.js';
 import {battleView} from './battle.js';
+import {warView} from './black-white-war.js';
+import {WAR_DEFAULTS} from '../web/black-white-war-rules.js';
 import {numberView} from './number-clash.js';
 import {fourView} from './four.js';
 import {memorySettingsFor,memorySettingsKey,memoryView} from './memory-battle.js';
@@ -87,6 +89,16 @@ export function visible(s, id, now) {
       state.roundPlayers = roundPlayers(s,now).map(p=>({
         ...p, mark:active && (round.phase === 'drop' ? round.submitted.includes(p.id) :
           Object.hasOwn(round.moves,p.id)) ? 'done' : null,
+      }));
+    }
+    return state;
+  }
+  if (s.game === BLACK_WHITE_WAR) {
+    state.warSettings = {...WAR_DEFAULTS,...s.warSettings};
+    if (s.round) {
+      state.round = warView(s.round,id);
+      state.roundPlayers = roundPlayers(s,now).map(p=>({
+        ...p, mark:state.round.done?.includes(p.id) ? 'done' : state.round.choosing?.includes(p.id) ? 'turn' : null,
       }));
     }
     return state;

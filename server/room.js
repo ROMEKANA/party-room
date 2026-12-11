@@ -5,6 +5,7 @@ import {JOB_BATTLE_FIXED} from '../web/battle-jobs.js';
 import {randomTopic} from './topics.js';
 import {PLAYER_NAME_ERROR,isAvatarId,normalizePlayerName,resolveAvatarId,validPlayerName} from '../web/player-profile.js';
 import {TURN_GRACE_CHOICES,TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
+import {WAR_CHOICES,WAR_DEFAULTS} from '../web/black-white-war-rules.js';
 import {NUMBER_CHOICES,NUMBER_DEFAULTS} from '../web/number-clash-rules.js';
 import {FOUR_CHOICES,FOUR_DEFAULTS} from '../web/four-rules.js';
 import {ADVANCED_MEMORY_DEFAULTS,MEMORY_CHOICES,MEMORY_DEFAULTS} from '../web/memory-battle-rules.js';
@@ -25,6 +26,7 @@ const GAME_SETTINGS = {
   battleSettings:[BATTLE_DEFAULTS,BATTLE_CHOICES],
   jobBattleSettings:[BATTLE_DEFAULTS,BATTLE_CHOICES],
   numberSettings:[NUMBER_DEFAULTS,NUMBER_CHOICES],
+  warSettings:[WAR_DEFAULTS,WAR_CHOICES],
   fourSettings:[FOUR_DEFAULTS,FOUR_CHOICES],
   memorySettings:[MEMORY_DEFAULTS,MEMORY_CHOICES],
   advancedMemorySettings:[ADVANCED_MEMORY_DEFAULTS,MEMORY_CHOICES],

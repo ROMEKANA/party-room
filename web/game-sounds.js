@@ -1,4 +1,4 @@
-import {TIER,CIRCLE,FOUR,NUMBER_CLASH,WEREWOLF,isBattle,isMemoryBattle} from './games.js';
+import {TIER,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,WEREWOLF,isBattle,isMemoryBattle} from './games.js';
 
 export function actionSound(game,type) {
   if (game === TIER) {
@@ -6,6 +6,7 @@ export function actionSound(game,type) {
     if (['word','editWord','vote','submit','topic','reroll'].includes(type)) return 'confirm';
   }
   if (game === CIRCLE && ['place','lose','bid','pass'].includes(type)) return 'confirm';
+  if (game === BLACK_WHITE_WAR && type === 'warCard') return 'place';
   if (type === 'fourColumn' || type === 'numberCard') return 'select';
   if (type === 'battleMove' || type === 'battleJob') return 'confirm';
 }
@@ -63,6 +64,11 @@ export function publicSound(state,previous) {
   } else if (isBattle(game)) {
     if (old.phase === 'jobs' && r.phase !== 'jobs') return 'ready';
     return battleCue(r,old);
+  } else if (game === BLACK_WHITE_WAR) {
+    if (r.phase === 'judgment' && (old.phase !== r.phase || old.number !== r.number)) {
+      return r.judgment === null ? 'draw' : !r.ids.includes(state.me) || r.judgment === state.me ? 'score' : 'miss';
+    }
+    if (r.colors?.some((color,index)=>color !== null && (old.number !== r.number || old.colors?.[index] === null))) return 'reveal';
   } else if (game === NUMBER_CLASH) {
     if (r.phase === 'judgment' && (old.phase !== r.phase || old.turn !== r.turn)) {
       return r.judgment.duplicates.length ? 'miss' : r.judgment.winner ? 'score' : 'draw';
@@ -84,6 +90,7 @@ export function isCurrentAction(game,type,fields,base,state) {
   switch (type) {
     case 'numberCard':
     case 'fourColumn': return round.own?.sequence === fields.sequence && round.turn === base.turn;
+    case 'warCard': return round.turn === base.turn && round.own === fields.card;
     case 'battleMove': return round.ownMove?.sequence === fields.sequence && round.turn === base.turn;
     default: return true;
   }
