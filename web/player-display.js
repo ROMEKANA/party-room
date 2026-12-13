@@ -55,14 +55,24 @@ function label(cls,value,weight,wrap = false) {
   return node;
 }
 
+const participationLabels = {entrant:'入場者',spectator:'観戦者'};
+
+export function roomPlayer(player,host) {
+  return {...player,roles:[player.id === host ? 'ホスト' : '',
+    participationLabels[player.participation],player.online === false ? '切断中' : ''].filter(Boolean)};
+}
+
 export function playerDisplay(player,options = {}) {
   const {id,roles = [],score,scoreLabel,mark,marker,online,dead} = player;
   const selected = options.selected === id;
   const person = options.select ? button('',()=>options.select(id),'person player-tab') : el('div','person');
   person.classList.toggle('offline',online === false);
+  person.classList.toggle('non-player',Boolean(participationLabels[player.participation]));
   if (options.select) {
-    person.setAttribute('aria-pressed',String(selected));
-    person.setAttribute('aria-label',options.selectionLabel?.(id) ?? id);
+    if (options.menu) person.setAttribute('aria-haspopup','dialog');
+    else person.setAttribute('aria-pressed',String(selected));
+    const name = options.selectionLabel?.(id) ?? id;
+    person.setAttribute('aria-label',options.menu ? [name,...roles].join('、') : name);
   }
 
   const content = el('span','player-content');

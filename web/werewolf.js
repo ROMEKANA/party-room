@@ -1,4 +1,5 @@
 import {historyCount,historyParticipants} from './history-display.js';
+import {renderPlayers} from './player-display.js';
 import {button,el} from './board.js';
 import {setting} from './settings.js';
 import {timedTurnUI} from './timed-turn.js';
@@ -33,7 +34,7 @@ export function wolfSettingsPanel(body,s,send,tab) {
     body.append(switches);
   } else if (tab===1) {
     const grid = el('div','wolf-role-settings');
-    const count = s.players.filter(p=>p.online && !p.spectator).length;
+    const count = s.playing ? s.round.order.length : s.players.filter(p=>!p.spectator).length;
     const used = wolfRoleCount(values.roles);
     for (const [id,{name}] of Object.entries(WOLF_ROLES)) {
       const amount = id==='citizen'?Math.max(0,count-used):values.roles[id] ?? 0;
@@ -232,11 +233,15 @@ export function werewolfUI() {
     }
     if (r.phase==='result') {
       body.append(winnerTitle(r),el('p','wolf-note','+今回の得点 / 累積得点'));
+      const roster = el('div','players result-players');
+      renderPlayers(roster,state.roundPlayers.map(player=>wolfPlayer({...player,online:undefined},r)),{me:state.me});
+      body.append(roster);
       if (host) {
         const actions = el('div','party-actions');
         const start = operation('もう一度遊ぶ','start',{},'primary');
         start.disabled ||= Boolean(state.startProblem);
         actions.append(start,operation('設定に戻る','backSettings'),operation('ロビーに戻る','lobby'));
+        if (state.startProblem) body.append(el('p','wolf-note wolf-start-problem',state.startProblem));
         body.append(actions);
       }
     } else if (r.phase==='night') {
@@ -303,7 +308,7 @@ export function werewolfUI() {
     const inputs = r && (tab===2?r.logs:tab===1?[r.apparent,r.roles,r.knownWolves]:
       [r.phase,r.apparent,r.action,r.intent,r.voteTargets,r.voteResult,r.done.includes(state.me),r.living,r.clock.endsAt,r.winner]);
     const next = JSON.stringify([tab,inputs,state.me===state.host,state.startProblem,r?null:state.wolfSettings,
-      r?null:state.players.filter(p=>p.online && !p.spectator).length,timer?.isOpen(),dismissWait,pending]);
+      r?null:state.players.filter(p=>!p.spectator).length,timer?.isOpen(),dismissWait,pending]);
     if (!force && next===key) return;
     key = next;
     const scroll = tab===2 && !force?body.querySelector('.wolf-log')?.scrollTop ?? 0:0;

@@ -13,15 +13,15 @@ function fallbackMove(round,player) {
 export function battleStartProblem(settings, players) {
   const count = players.length;
   if (settings.mode === 'boss') {
-    if (count !== 4) return 'ボス戦には接続中のプレイヤーが4人必要です。';
+    if (count !== 4) return 'ボス戦にはプレイヤーが4人必要です。';
     if (settings.bossId !== null && !players.some(player => player.id === settings.bossId)) {
-      return '接続中のプレイヤーをボスに指定してください。';
+      return 'プレイヤーをボスに指定してください。';
     }
   }
   if (settings.mode === 'teams' && (count < 4 || count % 2 !== 0)) {
-    return 'チーム戦には接続中のプレイヤーが4・6・8・10人必要です。';
+    return 'チーム戦にはプレイヤーが4・6・8・10人必要です。';
   }
-  return count < 2 ? '開始には接続中のプレイヤーが2人以上必要です。' : '';
+  return count < 2 ? '開始にはプレイヤーが2人以上必要です。' : '';
 }
 
 export function battleSettings(current, patch, ids, withJobs = false) {

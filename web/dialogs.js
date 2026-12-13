@@ -1,6 +1,6 @@
 import {holdButton} from './hold.js';
 import {COLORS,DEFAULTS,MODES,hasParent,rightNeighbor} from './config.js';
-import {playerDisplay} from './player-display.js';
+import {playerDisplay,roomPlayer} from './player-display.js';
 import {$,button,cardDescription,el,fit} from './board.js';
 import {consensusDetail} from './consensus.js';
 import {historyDetail,historyList} from './history.js';
@@ -20,7 +20,7 @@ import {TURN_GRACE_CHOICES} from './time-settings.js';
 import {playSound} from './sound.js';
 import {readStorage,writeStorage} from './storage.js';
 
-export function dialogs(getState,send,loadHistory) {
+export function dialogs(getState,send,loadHistory,swapPlayers) {
   const overlay = $('overlay'), dialog = $('dialog'), peekButton = $('peek-board');
   let panel = null, lastKey = '', problem = '', tab = 0;
   const turnStorageKey = 'tier-studio-acknowledged-turn';
@@ -28,7 +28,7 @@ export function dialogs(getState,send,loadHistory) {
   let historyTimer;
   const historyBoard = new ResizeObserver(entries=>entries.forEach(({target})=>fit(target)));
   const readingPanels = ['rules','ruleList','roundHistory','releaseHistory'];
-  const stablePanels = ['settings','menu','resetHistory','gameList','commonSettings','playerManagement','battleJobDetail','resetWolfHistory','resetWolfPoints','wolfEndDiscussion'];
+  const stablePanels = ['settings','menu','resetHistory','gameList','commonSettings','playerManagement','player','confirmPlayer','battleJobDetail','resetWolfHistory','resetWolfPoints','wolfEndDiscussion'];
   const refreshOnReturn = () => {
     if (!document.hidden && panel?.kind === 'roundHistory') refreshHistory(panel);
   };
@@ -135,6 +135,8 @@ export function dialogs(getState,send,loadHistory) {
       clearTimeout(historyTimer);
       panel = null;
     }
+    if (['player','confirmPlayer'].includes(panel?.kind) &&
+        (s.host !== s.me || !s.players.some(p=>p.id === panel.data.id))) panel = null;
     const releasesOpen = panel?.kind === 'releaseHistory';
     if (panel?.kind==='wolfEndDiscussion' && (r?.phase!=='discussion' || r.clock.turn!==panel.data.turn)) panel = null;
     if (panel && ['move','submit'].includes(panel.kind) &&
@@ -160,9 +162,9 @@ export function dialogs(getState,send,loadHistory) {
       : JSON.stringify([kind,active?.data,r?.id,
       stablePanels.includes(kind) ? null : r?.version,r?.input?.id,
       ['input','ownCards'].includes(kind) && r?.mode===4 ? r.ownCards : null,
-      kind==='settings'?[s?.settings,s?.host,r?.phase,tab===1?s?.players.map(p=>[p.id,p.left]):null,
+      kind==='settings'?[s?.settings,s?.host,r?.phase,tab===1?s?.players.map(p=>[p.id,p.participation]):null,
         s?.battle,s?.numberSettings,s?.warSettings,s?.fourSettings,s?.wolfSettings,s?.memorySettings,isBattle(s?.game) || s?.game===FOUR ? s.players : null]:null,
-      ['menu','playerManagement'].includes(kind)?[s?.host,s?.players.map(p=>[p.id,p.online,p.spectator,p.avatarId]),r?.phase]:null,
+      ['menu','playerManagement','player','confirmPlayer'].includes(kind)?[s?.host,s?.players,s?.playing]:null,
       kind==='battleJobDetail'?r?.familiars:null,
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
       kind==='commonSettings'?[s?.common,s?.host,s?.playing]:null]);
@@ -187,7 +189,7 @@ export function dialogs(getState,send,loadHistory) {
     const titles = {battleJobDetail:'職業と行動の詳細',releaseHistory:'アップデート情報',settings:'ゲーム設定',rules:active.data?.fromList ? GAMES[active.game].title+'の遊び方' : '遊び方',ruleList:'ゲームルール',menu:'ルームメニュー',
       input:'単語を提出',topic:'お題を決める',vote:'配置に投票',confirmTurn:'あなたの番です',
       preview:'カード詳細',move:'カード詳細',ownCards:'自分の投稿',editWord:'投稿を修正',history:'誤答の詳細',roundHistory:active.record?(active.card && active.record.mode===4?'カード詳細':'履歴の結果'):'対戦履歴',resetHistory:'履歴をリセット',resetWolfHistory:'人狼の履歴を消去',resetWolfPoints:'人狼の累積得点を消去',wolfEndDiscussion:'議論を終了',end:'ゲームを途中終了',leave:'ルームから退出',
-      submit:r?.mode===4?'最終確定':'回答を提出',judge:'お題の回答を判定',player:'プレイヤー操作',playerManagement:'プレイヤー管理',commonSettings:'共通設定',gameList:'ゲーム一覧',lobby:'ロビーに戻る',circleLog:'テーブルの記録'};
+      submit:r?.mode===4?'最終確定':'回答を提出',judge:'お題の回答を判定',player:'プレイヤー操作',confirmPlayer:active.data.operation==='kick'?'キックの確認':'ホスト譲渡の確認',playerManagement:'プレイヤー管理',commonSettings:'共通設定',gameList:'ゲーム一覧',lobby:'ロビーに戻る',circleLog:'テーブルの記録'};
     const head = el('div','modal-head');
     const title = el('h2','',titles[kind]);
     title.id = 'dialog-title';
@@ -504,19 +506,41 @@ export function dialogs(getState,send,loadHistory) {
       body.append(menu);
     } else if (kind==='playerManagement') {
       const players = el('div','member-grid player-management-grid');
-      for (const p of s.players.filter(p=>!p.left)) {
-        const roles = [p.id === s.host ? 'ホスト' : '',p.spectator ? '観戦' : ''].filter(Boolean);
-        const control = playerDisplay({...p,roles},{me:s.me,select:id=>open('player',{id})});
-        control.disabled = s.host!==s.me || !p.online || p.id===s.me;
-        players.append(control);
+      const select = s.host === s.me ? id=>open('player',{id}) : null;
+      for (const p of s.players) {
+        players.append(playerDisplay(roomPlayer(p,s.host),{me:s.me,select,menu:true}));
       }
       body.append(players);
-      if (s.host===s.me && !r) body.append(button('プレイヤー順をシャッフル',()=>done('shuffle')));
-    } else if (kind==='player') {
-      text(active.data.id,'dialog-word');
-      const controls = [button('ホスト権限を譲渡',()=>done('transfer',{player:active.data.id}),'primary')];
-      if (!r) controls.push(button('キック',()=>done('kick',{player:active.data.id})));
-      actions(...controls);
+      if (s.host===s.me && !s.playing) body.append(button('プレイヤー順をシャッフル',()=>done('shuffle')));
+    } else if (kind==='player' || kind==='confirmPlayer') {
+      const target = s.players.find(p=>p.id === active.data.id);
+      const {id,online,participation} = target;
+      if (kind==='confirmPlayer') {
+        const kick = active.data.operation === 'kick';
+        text(kick ? id+'さんをルームから退出させますか？' : id+'さんにホストを譲渡しますか？');
+        const confirm = button(kick?'キックする':'譲渡する',()=>done(active.data.operation,{player:id}),
+          kick?'control danger':'primary');
+        confirm.disabled = !kick && !online;
+        if (confirm.disabled) text('切断中の参加者には譲渡できません。');
+        actions(button('キャンセル',()=>open('player',{id})),confirm);
+      } else {
+        const avatar = playerDisplay(roomPlayer(target,s.host),{me:s.me});
+        avatar.classList.add('managed-player');
+        body.append(avatar);
+        const controls = [];
+        const confirm = operation=>open('confirmPlayer',{id,operation});
+        if (id !== s.me) {
+          if (online) controls.push(button('ホストを譲渡',()=>confirm('transfer')));
+          controls.push(button('キック',()=>confirm('kick'),'control danger'));
+        }
+        if (!s.playing && s.players.length > 1) controls.push(button('入れ替え',()=>{
+          close();
+          swapPlayers(id);
+        }));
+        if (participation === 'spectator') controls.push(button('観戦者を解除',()=>done('participation',{player:id,spectating:false})));
+        else if (!s.playing || participation === 'entrant') controls.push(button('観戦者にする',()=>done('participation',{player:id,spectating:true})));
+        if (controls.length) actions(...controls);
+      }
     }
   }
   const drafts = new Map();
@@ -582,7 +606,7 @@ export function tierSettings(body,s,tab,onTab,change,resetHistory) {
     select('難易度','difficulty',[['easy','簡単・3段階'],['normal','普通・5段階'],['hard','難しい・7段階']]);
     select('1人あたりの枚数','cardsPerPlayer',range(10));
   } else if (tab===1) {
-    const ids = s.players.filter(p=>!p.left).map(p=>p.id);
+    const ids = s.players.filter(p=>!p.spectator).map(p=>p.id);
     const topicOptions = [[null,'ランダム'],...ids.map(id=>[id,id])];
     if (st.mode===1) {
       select('ライフ','mode1Lives',range(30));

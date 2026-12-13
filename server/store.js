@@ -1,4 +1,4 @@
-import {GameError,initialRoom,playing,prepareRoom} from './room.js';
+import {GameError,initialRoom,playing,prepareRoom,promoteEntrants,reconcilePlayerSettings} from './room.js';
 import {deleteExpired,historyMs,snapshot,resetHistory} from './history.js';
 
 import {WEREWOLF} from '../web/games.js';
@@ -27,6 +27,10 @@ export async function update(db, change, now) {
     }
     expireWolfHistory(wolfInProgress);
     const result = change(state);
+    if (wasPlaying && !playing(state)) {
+      promoteEntrants(state);
+      reconcilePlayerSettings(state);
+    }
     const finished = state.round && state.round === previousRound &&
       wasPlaying && !playing(state);
     if (finished) {

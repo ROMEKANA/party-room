@@ -1,5 +1,5 @@
 import {resolveAvatarId} from '../web/player-profile.js';
-import {alignRoles, balanceTeams, battleRoster, battleStorage, connected, departedPlayers, gameMembers, isOnline, leave, members, moveRolesFirst, playing, requireGame, settingsFor} from './room.js';
+import {alignRoles, balanceTeams, battleRoster, battleStorage, departedPlayers, gameMembers, isOnline, leave, members, moveRolesFirst, playing, promoteEntrants, reconcilePlayerSettings, requireGame, settingsFor} from './room.js';
 import {start, topicAction} from './round.js';
 import {mode1} from './mode1.js';
 import {consensus} from './consensus.js';
@@ -20,17 +20,26 @@ import {TURN_GRACE_CHOICES} from '../web/time-settings.js';
 
 import {actWerewolf,startWerewolf,updateWolfSettings,wolfSettings,wolfStartProblem,WOLF_OPERATIONS} from './werewolf.js';
 
-const readyPlayers = (s,now) => gameMembers(s).filter(p => isOnline(p,now));
-
 function gameStartProblem(s, players) {
   if (s.game === WEREWOLF) return wolfStartProblem(wolfSettings(s.wolfSettings),players.length);
   if (s.game === TIER) return startProblem(s.settings,players.length);
   if (isBattle(s.game)) return battleStartProblem(battleRoster(s).settings,players);
-  const min = GAMES[s.game]?.min;
-  return players.length < min ? `開始には接続中のプレイヤーが${min}人以上必要です。` : '';
+  const min = GAMES[s.game].min;
+  return players.length < min ? `開始にはプレイヤーが${min}人以上必要です。` : '';
 }
 
-export const currentStartProblem = (s,now) => gameStartProblem(s,readyPlayers(s,now));
+export function currentStartProblem(s,now) {
+  if (!s.game || playing(s)) return '';
+  const players = gameMembers(s);
+  const game = GAMES[s.game];
+  const mode = isBattle(s.game) ? battleRoster(s).settings.mode : s.settings.mode;
+  const max = game.modeMax?.[mode] ?? game.max;
+  const excess = players.length - max;
+  const limit = game.min === max ? `このゲームは${max}人専用です。` :
+    mode === 'boss' ? `ボス戦は${max}人専用です。` : `プレイヤーは${max}人までです。`;
+  const countProblem = excess > 0 ? `${limit}${excess}人を観戦者にしてください。` : gameStartProblem(s,players);
+  return [countProblem,players.some(p => !isOnline(p,now)) ? '切断中のプレイヤーがいます。' : ''].filter(Boolean).join(' ');
+}
 
 function changeScreen(s,game) {
   for (const p of s.players) delete p.wolfRecovery;
@@ -38,6 +47,8 @@ function changeScreen(s,game) {
   s.scope = crypto.randomUUID();
   s.round = null;
   s.players = members(s);
+  promoteEntrants(s);
+  reconcilePlayerSettings(s);
   alignRoles(s);
 }
 
@@ -51,11 +62,29 @@ export function action(s, p, a, now) {
   const host = s.host === p.id;
   checkScope(s,a);
   if (a.type === 'leave') return leave(s,p,now);
-  if (a.type === 'transfer' || a.type === 'kick') {
-    const target = connected(s,now).find(person => person.id === a.player && person !== p);
-    requireGame(host && target && (a.type === 'transfer' || !r), 'この参加者に対する操作はできません。');
-    if (a.type === 'transfer') s.host = target.id;
-    else leave(s,target,now);
+  if (['transfer','kick','participation','swapPlayers'].includes(a.type)) {
+    const target = members(s).find(person => person.id === a.player);
+    requireGame(host,'プレイヤーを管理できるのはホストです。',403,'forbidden');
+    requireGame(target,'この参加者は現在ルームにいません。');
+    if (a.type === 'transfer') {
+      requireGame(target !== p && isOnline(target,now),'接続中の他の参加者にホストを譲渡してください。');
+      s.host = target.id;
+    } else if (a.type === 'kick') {
+      requireGame(target !== p,'自分をキックすることはできません。');
+      leave(s,target,now);
+    } else if (a.type === 'participation') {
+      requireGame(typeof a.spectating === 'boolean','参加区分が無効です。',400);
+      requireGame(!playing(s) || !r.ids.includes(target.id),'対戦中のプレイヤーの参加区分は変更できません。');
+      target.participation = a.spectating ? 'spectator' : playing(s) ? 'entrant' : 'player';
+      reconcilePlayerSettings(s,{adjustParent:true});
+    } else {
+      requireGame(!playing(s),'対戦中はプレイヤー順を変更できません。');
+      const other = members(s).find(person => person.id === a.other);
+      requireGame(other && other !== target,'入れ替える2人を選んでください。');
+      const first = s.players.indexOf(target), second = s.players.indexOf(other);
+      [s.players[first],s.players[second]] = [s.players[second],s.players[first]];
+      reconcilePlayerSettings(s,{orderChanged:true,adjustParent:true});
+    }
     return;
   }
   if (a.type === 'commonSettings') {
@@ -75,13 +104,13 @@ export function action(s, p, a, now) {
     return;
   }
   if (a.type === 'shuffle') {
-    requireGame(host && !r,'プレイヤー順を変更できるのは開始前のホストです。');
+    requireGame(host && !playing(s),'プレイヤー順を変更できるのは試合中以外のホストです。');
     const {mode,nominatedSetter:setter,nominatedParent:parent} = s.settings;
     const previous = s.players;
     s.players = s.game === TIER && hasParent(mode) && setter !== null && parent !== null
       ? shuffle(moveRolesFirst(s.players,setter,parent),0,1)
       : shuffle(s.players);
-    if (s.fourSettings && previous.some((entry,index)=>entry !== s.players[index])) delete s.fourSettings.starter;
+    reconcilePlayerSettings(s,{orderChanged:previous.some((entry,index)=>entry !== s.players[index])});
     return;
   }
   if (a.type === 'browse' || a.type === 'choose') {
@@ -138,13 +167,13 @@ export function action(s, p, a, now) {
     requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === BLACK_WHITE_WAR || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) && !playing(s),
       '設定変更は開始前か結果画面のホストのみです。');
     if (isBattle(s.game)) {
-      s[battleStorage(s.game).settings] = battleSettings(battleRoster(s).settings,a.settings,gameMembers(s).slice(0,4).map(p => p.id),s.game === JOB_BATTLE);
+      s[battleStorage(s.game).settings] = battleSettings(battleRoster(s).settings,a.settings,gameMembers(s).map(p => p.id),s.game === JOB_BATTLE);
     } else if (s.game === NUMBER_CLASH) {
       s.numberSettings = numberSettings({...NUMBER_DEFAULTS,...s.numberSettings},a.settings);
     } else if (s.game === BLACK_WHITE_WAR) {
       s.warSettings = updateWarSettings({...WAR_DEFAULTS,...s.warSettings},a.settings);
     } else if (s.game === WEREWOLF) {
-      s.wolfSettings = updateWolfSettings(s.wolfSettings,a.settings,readyPlayers(s,now).length);
+      s.wolfSettings = updateWolfSettings(s.wolfSettings,a.settings,gameMembers(s).length);
     } else if (s.game === FOUR) {
       s.fourSettings = fourSettings({...FOUR_DEFAULTS,...s.fourSettings},a.settings,gameMembers(s).map(p=>p.id));
     } else if (isMemoryBattle(s.game)) {
@@ -169,9 +198,9 @@ export function action(s, p, a, now) {
     }
   } else if (a.type === 'start') {
     requireGame(host && s.game && !playing(s), '開始できるのは待機中か結果画面のホストです。');
-    const players = readyPlayers(s,now);
-    const issue = gameStartProblem(s,players);
+    const issue = currentStartProblem(s,now);
     requireGame(!issue,issue);
+    const players = gameMembers(s);
     const ids = players.map(p => p.id);
     s.players = members(s);
     if (s.game === CIRCLE) s.round = startCircle(ids,s.host);

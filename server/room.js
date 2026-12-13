@@ -1,5 +1,5 @@
 import {DEFAULTS,hasParent,rightNeighbor} from '../web/config.js';
-import {BATTLE,JOB_BATTLE,isBattle,CIRCLE,DEFAULT_HISTORY_MINUTES,HISTORY_MINUTES,GAMES,TIER,WEREWOLF} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,DEFAULT_HISTORY_MINUTES,HISTORY_MINUTES,GAMES,TIER,WEREWOLF} from '../web/games.js';
 import {BATTLE_CHOICES,BATTLE_DEFAULTS} from '../web/battle-rules.js';
 import {JOB_BATTLE_FIXED} from '../web/battle-jobs.js';
 import {randomTopic} from './topics.js';
@@ -35,8 +35,6 @@ const GAME_SETTINGS = {
 export function prepareRoom(s) {
   s.players ??= [];
   s.rotation ??= {parent:null,setter:null};
-  const ids = memberIds(s);
-  s.settings = restoreSettings(s.settings,DEFAULTS,tierSettingValidator(ids));
   s.common = restoreSettings(s.common,COMMON_DEFAULTS,(key,value)=>settingChoice(COMMON_CHOICES,key,value));
   if (!Object.hasOwn(GAMES,s.selectedGame)) s.selectedGame = TIER;
   if (s.game !== null && (!Object.hasOwn(GAMES,s.game) || typeof s.scope !== 'string' ||
@@ -45,6 +43,14 @@ export function prepareRoom(s) {
     s.game = s.round = null;
     s.scope = crypto.randomUUID();
   }
+  for (const player of s.players) {
+    if (!['player','entrant','spectator'].includes(player.participation)) {
+      player.participation = playing(s) && !s.round.ids.includes(player.id) ? 'entrant' : 'player';
+    }
+  }
+  promoteEntrants(s);
+  const ids = playerIds(s);
+  s.settings = restoreSettings(s.settings,DEFAULTS,tierSettingValidator(ids));
   for (const [key,[defaults,choices]] of Object.entries(GAME_SETTINGS)) {
     if (!Object.hasOwn(s,key)) continue;
     const playerKey = key === 'fourSettings' ? 'starter' : Object.hasOwn(defaults,'bossId') ? 'bossId' : null;
@@ -83,18 +89,19 @@ function validNominees(ids, {setter, parent, nonParentSetter}) {
   };
 }
 export const members = s => s.players.filter(p => !p.left);
-const memberIds = s => members(s).map(p => p.id);
+export const gameMembers = s => members(s).filter(p => p.participation !== 'spectator' && p.participation !== 'entrant');
+const playerIds = s => gameMembers(s).map(p => p.id);
 export function departedPlayers(s) {
-  const present = new Set(memberIds(s));
+  const present = new Set(members(s).map(p => p.id));
   return new Set(s.round.ids.filter(id=>!present.has(id)));
 }
 export const playing = s => Boolean(s.round && s.round.phase !== (s.game === CIRCLE ? 'finished' : 'result'));
 
-export function gameMembers(s) {
-  const game = GAMES[s.game];
-  if (!game) return [];
-  const mode = isBattle(s.game) ? s[battleStorage(s.game).settings]?.mode : s.settings.mode;
-  return members(s).slice(0,game.modeMax?.[mode] ?? game.max);
+export function promoteEntrants(s) {
+  if (playing(s)) return;
+  for (const player of members(s)) {
+    if (player.participation === 'entrant') player.participation = 'player';
+  }
 }
 
 export function balanceTeams(ids, previous = {}) {
@@ -114,15 +121,14 @@ export function battleStorage(game) {
 }
 
 export function battleRoster(s, game = s.game) {
-  const players = members(s);
+  const players = gameMembers(s);
   const keys = battleStorage(game);
   const settings = {...BATTLE_DEFAULTS,...s[keys.settings]};
   if (game === JOB_BATTLE) {
     Object.assign(settings,JOB_BATTLE_FIXED,{bossId:null});
     if (settings.mode === 'boss') settings.mode = BATTLE_DEFAULTS.mode;
   }
-  const slots = players.slice(0,GAMES[BATTLE].modeMax.boss);
-  if (!slots.some(player => player.id === settings.bossId)) settings.bossId = null;
+  if (!players.some(player => player.id === settings.bossId)) settings.bossId = null;
   return {settings,teams:balanceTeams(players.map(player => player.id),s[keys.teams])};
 }
 
@@ -168,25 +174,47 @@ export function moveRolesFirst(players, setter, parent) {
 export function alignRoles(s) {
   const {mode,nominatedSetter:setter,nominatedParent:parent} = s.settings;
   if (s.game === TIER && hasParent(mode) && setter !== null && parent !== null &&
-      parent !== rightNeighbor(memberIds(s),setter)) {
+      parent !== rightNeighbor(playerIds(s),setter)) {
     s.players = moveRolesFirst(s.players,setter,parent);
     if (s.fourSettings) delete s.fourSettings.starter;
   }
 }
 
 function reconcileNominees(s) {
-  const ids = memberIds(s);
+  const ids = playerIds(s);
   setNominees(s.settings,validNominees(ids,currentNominees(s.settings)));
   for (const [mode,entry] of Object.entries(s.nominees ?? {})) {
     s.nominees[mode] = validNominees(ids,entry ?? {});
   }
 }
 
+export function reconcilePlayerSettings(s, {orderChanged = false, adjustParent = false} = {}) {
+  reconcileNominees(s);
+  reconcileBattleRoster(s);
+  if (adjustParent) {
+    const ids = playerIds(s);
+    const settings = s.settings;
+    if (hasParent(settings.mode)) settings.nominatedParent = rightNeighbor(ids,settings.nominatedSetter);
+    for (const [mode,nominees] of Object.entries(s.nominees ?? {})) {
+      if (hasParent(Number(mode))) nominees.parent = rightNeighbor(ids,nominees.setter);
+    }
+  }
+  if (s.fourSettings && (orderChanged || !playerIds(s).includes(s.fourSettings.starter))) {
+    delete s.fourSettings.starter;
+  }
+}
+
 export const isExpired = (p,now) => p.seen + ONLINE_MS + HOST_GRACE_MS <= now;
 function removeMember(s,p) {
+  if (s.round?.mode === 4 && playing(s) && s.round.ids.includes(p.id) &&
+      !s.round.drafts?.[s.round.ids.indexOf(p.id)]?.final) {
+    s.round = null;
+    s.scope = crypto.randomUUID();
+    s.players = members(s);
+  }
   if (s.fourSettings) delete s.fourSettings.starter;
   p.left = true;
-  if (s.game!==WEREWOLF || !p.wolfRecovery) p.token = null;
+  if (s.game !== WEREWOLF || !p.wolfRecovery) p.token = null;
   // Keep a departed match participant available for same-name recovery and the final roster.
   if (!s.round?.ids.includes(p.id)) s.players = s.players.filter(person => person !== p);
 }
@@ -195,14 +223,14 @@ export function reconcile(s, now) {
   for (const p of members(s)) {
     if (isExpired(p,now)) removeMember(s,p);
   }
+  promoteEntrants(s);
   if (!members(s).length) {
     if (s.players.length || s.game || s.scope || s.round || s.host || s.selectedGame !== TIER) resetEmpty(s);
     return;
   }
   if (!members(s).some(p => p.id === s.host)) s.host = connected(s,now)[0]?.id ?? null;
   if (s.round?.phase === 'topic' && !s.round.candidate) s.round.candidate = randomTopic();
-  reconcileNominees(s);
-  reconcileBattleRoster(s);
+  reconcilePlayerSettings(s);
 }
 
 export function join(s, name, now, token, avatarId) {
@@ -216,7 +244,7 @@ export function join(s, name, now, token, avatarId) {
     return p;
   }
   const protectedSeat = s.game===WEREWOLF && s.round?.ids.includes(id) && p?.wolfRecovery;
-  requireGame(!protectedSeat || token===p.wolfRecovery || token===p.token,'この名前は人狼ゲームに参加中です。元のブラウザーから再接続してください。',403,'protectedSeat');
+  requireGame(!protectedSeat || token===p.wolfRecovery || Boolean(p.token && token===p.token),'この名前は人狼ゲームに参加中です。元のブラウザーから再接続してください。',403,'protectedSeat');
   const present = members(s);
   if (!p || p.left) {
     requireGame(present.length < ROOM_MAX, '満員です。同じ名前での復帰は可能です。', 409, 'full');
@@ -227,9 +255,12 @@ export function join(s, name, now, token, avatarId) {
     const color = p && free.includes(p.color) ? p.color : free.find(value => !historical.has(value)) ?? free[0];
     if (!p || (!playing(s) && !protectedSeat)) {
       s.players = s.players.filter(person => person !== p);
-      p = {id,color};
+      p = {id,color,participation:playing(s) ? 'entrant' : 'player'};
       s.players.push(p);
-    } else p.color = color;
+    } else {
+      p.color = color;
+      p.participation = playing(s) && !s.round.ids.includes(id) ? 'entrant' : 'player';
+    }
   }
   p.avatarId = resolveAvatarId(avatarId ?? p.avatarId,p.color);
   p.token = crypto.randomUUID();
@@ -237,21 +268,13 @@ export function join(s, name, now, token, avatarId) {
   p.left = false;
   p.last = [];
   s.host ??= id;
-  reconcileNominees(s);
-  reconcileBattleRoster(s);
+  reconcilePlayerSettings(s);
   return p;
 }
 
 export function leave(s, p, now) {
-  if (s.round?.mode === 4 && playing(s) && s.round.ids.includes(p.id) &&
-      !s.round.drafts?.[s.round.ids.indexOf(p.id)]?.final) {
-    s.round = null;
-    s.scope = crypto.randomUUID();
-    s.players = members(s);
-  }
   removeMember(s,p);
-  if (!members(s).length) resetEmpty(s);
-  else reconcile(s,now);
+  reconcile(s,now);
 }
 function tierSettingValidator(ids) {
   const nominees = [null,...ids];
@@ -270,7 +293,7 @@ function tierSettingValidator(ids) {
 export function settingsFor(s, patch) {
   requireGame(patch && typeof patch === 'object' && !Array.isArray(patch), '設定が無効です。', 400);
   const next = {...s.settings};
-  const ids = memberIds(s);
+  const ids = playerIds(s);
   const valid = tierSettingValidator(ids);
   for (const [key,value] of Object.entries(patch)) {
     requireGame(valid(key,value),'設定値が範囲外です。',400);

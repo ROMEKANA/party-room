@@ -43,12 +43,15 @@
       <p id="join-error" class="error" role="alert"></p>
     </form>
   </section>
+  <div id="player-swap-shade" aria-hidden="true" hidden></div>
+  <button id="player-swap-cancel" class="control" type="button" hidden>キャンセル</button>
   <section id="players" class="players" aria-label="プレイヤー" hidden></section>
   <section id="party" class="game-layout party-screen" hidden></section>
   <section id="intro" class="intro" hidden>
     <div class="title-line"><h1 id="board-title"></h1><span id="life" class="pill"></span></div>
     <div class="subline"><span id="phase-label"></span><span id="progress"></span></div>
     <div class="progress-track"><div id="progress-bar"></div></div>
+    <div id="tier-result-picker" class="tier-result-picker" hidden></div>
   </section>
   <section id="board" class="game-fill board" aria-label="ティア表" hidden></section>
   <section id="deck" class="game-footer deck" aria-label="現在の操作" hidden>

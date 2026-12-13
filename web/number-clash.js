@@ -37,8 +37,7 @@ export function numberSettings(root,s,send,tab = null) {
   }
   if (tab === null) {
     root.append(container);
-    if (s.startProblem) root.append(el('p','deck-message',s.startProblem));
-  }
+    }
 }
 
 export function numberRanking(root,ranking,roster = []) {

@@ -23,7 +23,7 @@ export function rightNeighbor(ids, id) {
 export const totalCards = (settings, count) =>
   Math.max(0, count - (hasParent(settings.mode) ? 1 : 0)) * settings.cardsPerPlayer;
 export function startProblem(settings, count) {
-  if (count < 2) return '開始には接続中のプレイヤーが2人以上必要です。';
+  if (count < 2) return '開始にはプレイヤーが2人以上必要です。';
   const short = TIERS[settings.difficulty].length - totalCards(settings, count);
   return short > 0 ? `全Tierへの配布には、あと${short}枚必要です。` : '';
 }

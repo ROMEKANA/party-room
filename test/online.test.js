@@ -1072,7 +1072,7 @@ test('Circle & Cross keeps hosted rules and hand privacy through takeover and st
 const seats = s => s.players.filter(p=>!p.spectator).map(p=>p.id);
 const watchers = s => s.players.filter(p=>p.spectator).map(p=>p.id);
 
-test('Circle & Cross reserves six ordered seats and keeps ten room members including observers', async()=>{
+test('Circle & Cross requires explicit spectators and keeps ten room members', async()=>{
   const h = harness();
   const A = await h.join('A');
   await A.send('browse',{choice:'circle-cross'});
@@ -1082,9 +1082,13 @@ test('Circle & Cross reserves six ordered seats and keeps ten room members inclu
   const initial = await A.state();
   const order = initial.players.map(p=>p.id);
   assert.equal(order.length,10);
-  assert.deepEqual(seats(initial),order.slice(0,6));
-  assert.deepEqual(watchers(initial),order.slice(6));
-  assert.equal(initial.startProblem,'');
+  assert.deepEqual(seats(initial),order);
+  assert.deepEqual(watchers(initial),[]);
+  assert.match(initial.startProblem,/4人を観戦者/);
+  assert.equal((await A.send('start')).status,409);
+  const spectators = order.slice(6);
+  for (const id of spectators) assert.equal((await A.send('participation',{player:id,spectating:true})).status,200);
+  assert.equal((await A.state()).startProblem,'');
   assert.equal((await h.join('K')).code,'full');
 
   const [disconnected,leaver] = order.slice(1,3).map(id=>roster.find(p=>p.name===id));
@@ -1096,27 +1100,33 @@ test('Circle & Cross reserves six ordered seats and keeps ten room members inclu
   const inGrace = await A.state();
   assert.equal(inGrace.players.find(p=>p.id===disconnected.name).online,false);
   assert.deepEqual(seats(inGrace),order.slice(0,6));
+  assert.match(inGrace.startProblem,/切断中のプレイヤー/);
+  assert.equal((await A.send('start')).status,409);
+  assert.equal((await A.send('transfer',{player:disconnected.name})).status,409);
+  assert.equal((await A.send('participation',{player:disconnected.name,spectating:true})).status,200);
+  assert.equal((await A.state()).startProblem,'');
   const restored = await h.join(disconnected.name);
   assert.equal((await disconnected.get()).status,401);
-  assert.deepEqual(seats(await A.state()),order.slice(0,6));
+  assert.equal((await restored.state()).players.find(p=>p.id===restored.name).participation,'spectator');
+  assert.equal((await A.send('participation',{player:restored.name,spectating:false})).status,200);
 
   await Promise.all([restored.send('leave'),leaver.send('leave')]);
   const remaining = order.filter(id=>id!==restored.name && id!==leaver.name);
-  assert.deepEqual(seats(await A.state()),remaining.slice(0,6));
-  assert.deepEqual(watchers(await A.state()),remaining.slice(6));
+  assert.deepEqual(seats(await A.state()),remaining.filter(id=>!spectators.includes(id)));
+  assert.deepEqual(watchers(await A.state()),spectators);
 
-  const observingHost = roster.find(p=>p.name===remaining[6]);
+  const observingHost = roster.find(p=>p.name===spectators[0]);
   assert.equal((await A.send('transfer',{player:observingHost.name})).status,200);
   assert.equal((await observingHost.send('shuffle')).status,200);
   const shuffled = await observingHost.state();
   const shuffledIds = shuffled.players.map(p=>p.id);
-  assert.deepEqual(seats(shuffled),shuffledIds.slice(0,6));
-  assert.deepEqual(watchers(shuffled),shuffledIds.slice(6));
+  assert.deepEqual(seats(shuffled),shuffledIds.filter(id=>!spectators.includes(id)));
+  assert.deepEqual(watchers(shuffled),shuffledIds.filter(id=>spectators.includes(id)));
   assert.equal((await observingHost.send('lobby')).status,200);
-  assert.deepEqual(watchers(await A.state()),[]);
+  assert.deepEqual(watchers(await A.state()),watchers(shuffled));
   await observingHost.send('browse',{choice:'tier'});
   await observingHost.send('choose',{choice:'tier'});
-  assert.deepEqual(seats(await A.state()),shuffledIds);
+  assert.deepEqual(seats(await A.state()),seats(shuffled));
 });
 
 test('the selected mode can supply its own seat limit to shared room management',async()=>{
@@ -1128,12 +1138,15 @@ test('the selected mode can supply its own seat limit to shared room management'
   GAMES.tier.modeMax = {3:2};
   try {
     await host.send('settings',{settings:{mode:3,difficulty:'easy'}});
-    assert.deepEqual(watchers(await host.state()),order.slice(2));
+    assert.equal((await host.send('start')).status,409);
+    assert.deepEqual(watchers(await host.state()),[]);
+    assert.equal((await host.send('participation',{player:order[2],spectating:true})).status,200);
     assert.equal((await host.send('start')).status,200);
     assert.deepEqual(h.raw().round.ids,order.slice(0,2));
     await host.send('end');
     await host.send('settings',{settings:{mode:1}});
-    assert.deepEqual(seats(await host.state()),order);
+    assert.deepEqual(seats(await host.state()),order.slice(0,2));
+    assert.deepEqual(watchers(await host.state()),order.slice(2));
   } finally {
     delete GAMES.tier.modeMax;
   }
@@ -1261,27 +1274,32 @@ test('next join resets an unattended match only after the last reconnection grac
   assert.equal(delayed.status,401);
 });
 
-test('concurrent start, arrival and departure use one committed roster with at most six seats',async()=>{
+test('concurrent start, arrival and departure use the same committed player roster',async()=>{
   for (let attempt=0;attempt<8;attempt++) {
     const h = harness();
     const host = await h.join('host');
     await host.send('browse',{choice:'circle-cross'});
     await host.send('choose',{choice:'circle-cross'});
-    const players = await Promise.all([...'BCDEFG'].map(id=>h.join(id)));
+    const players = await Promise.all([...'BCDEF'].map(id=>h.join(id)));
     const s = await host.state();
     const payload = {type:'start',id:crypto.randomUUID(),scope:s.scope,game:s.game,round:null,version:0};
     const [start,entrant,departure] = await Promise.all([
       h.req('action',payload,host.token), h.join('H'),
       h.req('action',{...payload,type:'leave',id:crypto.randomUUID()},players[0].token),
     ]);
-    assert.equal(start.status,200);
     assert.ok(entrant.token);
     assert.ok([200,409].includes(departure.status));
+    const final = await host.state();
+    if (start.status === 409) {
+      assert.equal(final.round,null);
+      continue;
+    }
+    assert.equal(start.status,200);
     const frozen = h.raw().round.ids;
-    assert.equal(frozen.length,6);
-    assert.equal(new Set(frozen).size,6);
-    assert.ok(!frozen.includes('H'));
-    assert.deepEqual(frozen,s.players.map(p=>p.id).filter(id=>id!==players[0].name || frozen.includes(id)).slice(0,6));
+    assert.ok(frozen.length >= 5 && frozen.length <= 6);
+    assert.equal(new Set(frozen).size,frozen.length);
+    assert.equal(final.players.find(p=>p.id==='H').participation,frozen.includes('H')?'player':'entrant');
+    assert.deepEqual(frozen.filter(id=>id!=='H'),s.players.map(p=>p.id).filter(id=>id!==players[0].name || frozen.includes(id)));
   }
 });
 
@@ -1353,7 +1371,7 @@ test('update information keeps every past release and filters shared changes by 
   const avatarRelease = '5.1.0';
   const retainedTierReleases = all.filter(entry=>entry.version==='2.0.2' || /^([01]\.|2\.0\.[01]$)/.test(entry.version));
   const byVersion = Object.fromEntries(all.map(entry=>[entry.version,entry]));
-  assert.deepEqual(tier.map(entry=>entry.version),[soundsRelease,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
+  assert.deepEqual(tier.map(entry=>entry.version),[VERSION,soundsRelease,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
   assert.deepEqual(circle.map(entry=>entry.version),[soundsRelease,avatarRelease,'2.0.2','2.0.0']);
   assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),[soundsRelease,'6.1.1','6.1.0',avatarRelease,'3.0.0']);
   assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.0','6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
@@ -1362,12 +1380,13 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),[soundsRelease,'7.0.0']);
   assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.2','8.0.0']);
   assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.2','9.1.1','9.0.0']);
-  assert.deepEqual(all.slice(0,19).map(entry=>entry.version),
-    [VERSION,soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
-  assert.deepEqual(releaseEntries(BLACK_WHITE_WAR).map(entry=>entry.version),[VERSION]);
-  assert.equal(all[0].title,'「白黒戦争」を追加');
-  assert.equal(all[1].title,'全ゲームに効果音を追加');
-  assert.deepEqual(all[1].changes,[{description:'全ゲームに効果音を追加しました。',gameIds:GAME_IDS.filter(id=>id !== BLACK_WHITE_WAR)}]);
+  assert.deepEqual(all.slice(0,20).map(entry=>entry.version),
+    [VERSION,'10.0.0',soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+  assert.deepEqual(releaseEntries(BLACK_WHITE_WAR).map(entry=>entry.version),['10.0.0']);
+  assert.equal(all[0].title,'観戦者とプレイヤー管理を刷新');
+  assert.equal(all[1].title,'「白黒戦争」を追加');
+  assert.equal(all[2].title,'全ゲームに効果音を追加');
+  assert.deepEqual(all[2].changes,[{description:'全ゲームに効果音を追加しました。',gameIds:GAME_IDS.filter(id=>id !== BLACK_WHITE_WAR)}]);
   assert.equal(byVersion['9.1.2'].title,'神経衰弱の終了画面と共通画面を改善');
   assert.deepEqual(byVersion['9.1.2'].changes.map(change=>change.gameIds),[[MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE],[],[]]);
   assert.equal(byVersion['9.1.1'].title,'「真・バトル神経衰弱」に効果音を追加');
@@ -1391,8 +1410,8 @@ test('update information keeps every past release and filters shared changes by 
   assert.equal(byVersion['4.0.0'].title,'「真・名前の知らないあのゲーム」を追加');
   assert.equal(byVersion['3.0.0'].title,'『名前の知らないあのゲーム』を追加');
   assert.ok(byVersion['2.0.3'].changes.every(change=>change.gameIds.length===0));
-  assert.equal(tier[2].version,'2.0.2');
-  assert.equal(tier[3].version,'2.0.1');
+  assert.equal(tier[3].version,'2.0.2');
+  assert.equal(tier[4].version,'2.0.1');
   const previous = tier.find(entry=>entry.version==='2.0.0');
   const shared = previous.changes.find(change=>change.gameIds.includes('circle-cross'));
   assert.ok(circle.find(entry=>entry.version===previous.version).changes.includes(shared));
@@ -1417,9 +1436,9 @@ test('battle: every mode supports its prescribed counts and team setup stays bal
     for (let size=1;size<=10;size++) {
       if (size > 1) sessions.push(await h.join(String(size)));
       const s = await host.state();
-      const canStart = mode === 'royale' ? size >= 2 : mode === 'teams' ? size >= 4 && size%2 === 0 : size >= 4;
+      const canStart = mode === 'royale' ? size >= 2 : mode === 'teams' ? size >= 4 && size%2 === 0 : size === 4;
       assert.equal(!s.startProblem,canStart);
-      assert.equal(s.players.filter(p=>p.spectator).length,mode === 'boss' ? Math.max(0,size-4) : 0);
+      assert.deepEqual(watchers(s),[]);
       if (mode === 'teams' && size%2 === 0) {
         assert.deepEqual(s.battle.teams.pink,s.players.slice(0,size/2).map(p=>p.id));
       }
@@ -1444,6 +1463,7 @@ test('battle: every mode supports its prescribed counts and team setup stays bal
       assert.equal(randomized.blue.length,5);
     }
     if (mode === 'boss') {
+      for (const player of sessions.slice(4)) await host.send('participation',{player:player.name,spectating:true});
       assert.equal((await host.send('settings',{settings:{bossId:'10'}})).status,400);
       assert.equal((await host.send('settings',{settings:{bossId:'3'}})).status,200);
     }
@@ -1461,6 +1481,7 @@ test('boss sweeps at energy cap one and the final damage and player caps reach t
   const {h,host,sessions} = await battleRoom(['A','B','C','D'],
     {mode:'boss',bossId:'A',hp:1,energy:1,seconds:null});
   const watcher = await h.join('観戦者');
+  assert.equal((await host.send('participation',{player:watcher.name,spectating:true})).status,200);
   const started = (await host.send('start')).state.round;
   assert.equal(started.players[0].maxHp,3);
   h.advance(TURN_GRACE_DEFAULTS.readyMs);
@@ -1741,6 +1762,8 @@ test('Number Clash uses private, ordered selections, early lock, timeout grace a
   assert.equal((await host.send('choose',{choice:'number-clash'})).status,200);
   assert.equal((await host.send('start')).status,409);
   const guests=await Promise.all(Array.from({length:6},(_,i)=>h.join('guest'+i)));
+  assert.equal((await host.send('start')).status,409);
+  await host.send('participation',{player:guests.at(-1).name,spectating:true});
   const state=await host.state();
   assert.deepEqual(state.numberSettings,{handSize:9,penalty:1,carryExtreme:true,seconds:10,
     revealMs:1000,judgmentMs:2000});
@@ -1937,6 +1960,7 @@ test('four accepts simultaneous revisions privately and commits one result and o
   const extras = [];
   for (const name of ['C','D','E']) extras.push(await h.join(name));
   const watcher = extras[2];
+  await host.send('participation',{player:watcher.name,spectating:true});
   assert.equal((await watcher.state()).players.find(p=>p.id==='E').spectator,true);
   assert.equal((await host.send('settings',{settings:{starter:'E'}})).status,400);
   assert.equal((await host.send('commonSettings',{readyMs:500,graceMs:400})).status,200);
@@ -2579,6 +2603,9 @@ async function blackWhiteWar(settings = {}) {
   const viewer = await h.join('観戦');
   await host.send('browse',{choice:BLACK_WHITE_WAR});
   await host.send('choose',{choice:BLACK_WHITE_WAR});
+  assert.match((await host.state()).startProblem,/2人専用/);
+  assert.equal((await host.send('start')).status,409);
+  assert.equal((await host.send('participation',{player:viewer.name,spectating:true})).status,200);
   assert.deepEqual((await host.state()).warSettings,
     {mode:'alternate',oppositeOnly:false,seconds:20,revealMs:500,judgmentMs:1500});
   assert.equal((await guest.send('settings',{settings:{seconds:null}})).status,409);
@@ -2597,6 +2624,9 @@ test('sealed white and black war confirms once, publishes only colors, reveals e
   assert.deepEqual(opening.ids,[host.name,guest.name]);
   assert.equal(opening.settings.oppositeOnly,true);
   assert.equal((await viewer.state()).players.find(p=>p.id===viewer.name).spectator,true);
+  const entrant = await h.join('途中入室');
+  const role = s=>s.players.find(p=>p.id===entrant.name).participation;
+  assert.equal(role(await entrant.state()),'entrant');
   assert.equal((await play(host,opening,1)).code,'warClosed');
   const legacy = await h.req('state',null,viewer.token,{'X-App-Version':'9.2.0'});
   assert.equal(legacy.state.game,null);
@@ -2669,6 +2699,14 @@ test('sealed white and black war confirms once, publishes only colors, reveals e
   assert.deepEqual(history.outcome,result.outcome);
   assert.deepEqual(history.settings,result.settings);
   assert.deepEqual(history.roster.map(p=>p.avatarId),['rabbit','wolf']);
+  assert.equal(role(finals[0]),'player');
+  assert.equal(finals[0].players.find(p=>p.id===viewer.name).participation,'spectator');
+  assert.match(finals[0].startProblem,/1人を観戦者/);
+  assert.equal((await host.send('start')).status,409);
+  assert.equal((await host.send('participation',{player:entrant.name,spectating:true})).status,200);
+  assert.equal((await host.send('swapPlayers',{player:guest.name,other:viewer.name})).status,200);
+  assert.deepEqual((await viewer.state()).round,result);
+  assert.deepEqual((await viewer.history(result.id)).record,history);
   assert.equal((await host.send('start')).status,200);
   const rematch = (await host.state()).round;
   assert.notEqual(rematch.id,result.id);
@@ -2720,4 +2758,90 @@ test('white and black war accepts packets in deadline grace, waits for a disconn
   assert.equal((await play(restored,restoredRound,3)).status,409);
   assert.equal((await play(host,departed,4)).status,200);
   assert.equal((await host.state()).round.phase,'closing');
+});
+
+test('room management checks the host, preserves participant seats, and frees kicked connections',async()=>{
+  const h = harness();
+  const host = await h.join('A'), guest = await h.join('B'), observer = await h.join('C');
+  await host.send('browse',{choice:'circle-cross'});
+  await host.send('choose',{choice:'circle-cross'});
+  const setSpectator = (actor,player,spectating)=>actor.send('participation',{player,spectating});
+  assert.equal((await setSpectator(guest,guest.name,true)).status,403);
+  assert.equal((await host.send('kick',{player:host.name})).status,409);
+  assert.equal((await host.send('transfer',{player:host.name})).status,409);
+  assert.equal((await setSpectator(host,observer.name,true)).status,200);
+  h.advance(15_000);
+  await guest.get();
+  assert.equal((await host.state()).players.find(p=>p.id===observer.name).online,false);
+  assert.equal((await host.send('swapPlayers',{player:host.name,other:observer.name})).status,200);
+  assert.deepEqual((await host.state()).players.map(p=>p.id),['C','B','A']);
+  assert.equal((await host.send('start')).status,200);
+  assert.deepEqual(h.raw().round.ids,['B','A']);
+  const entrant = await h.join('D');
+  assert.equal((await setSpectator(host,guest.name,true)).status,409);
+  assert.equal((await host.send('swapPlayers',{player:entrant.name,other:host.name})).status,409);
+  assert.equal((await setSpectator(host,entrant.name,true)).status,200);
+  assert.equal((await setSpectator(host,entrant.name,false)).status,200);
+  assert.equal((await setSpectator(host,observer.name,false)).status,200);
+  assert.equal((await setSpectator(host,observer.name,true)).status,200);
+  assert.equal((await host.send('kick',{player:observer.name})).status,200);
+  assert.equal((await observer.get()).status,401);
+  const returned = await h.join(observer.name);
+  assert.equal((await returned.state()).players.find(p=>p.id===observer.name).participation,'entrant');
+  assert.equal((await host.send('transfer',{player:entrant.name})).status,200);
+  assert.equal((await host.send('lobby')).status,409);
+  assert.equal((await entrant.send('kick',{player:guest.name})).status,200);
+  assert.equal((await guest.get()).status,401);
+  const rejoined = await h.join(guest.name);
+  assert.equal((await rejoined.state()).players.find(p=>p.id===guest.name).participation,'player');
+  assert.deepEqual(h.raw().round.ids,['B','A']);
+  assert.equal((await entrant.send('lobby')).status,200);
+  assert.ok((await entrant.state()).players.every(p=>p.participation==='player'));
+});
+
+test('legacy room roles recover against the match and expiry runs the same consensus exit rule',async()=>{
+  const h = harness();
+  const host = await h.join('A'), guest = await h.join('B');
+  await host.send('choose',{choice:'tier'});
+  await host.send('settings',{settings:{mode:4}});
+  await host.send('start');
+  const entrant = await h.join('C'), spectator = await h.join('D');
+  const legacy = h.raw();
+  for (const player of legacy.players) delete player.participation;
+  h.sqlite.prepare('UPDATE room SET state = ?').run(JSON.stringify(legacy));
+  const state = await host.state();
+  assert.deepEqual(state.players.map(p=>p.participation),['player','player','entrant','entrant']);
+  await host.send('participation',{player:spectator.name,spectating:true});
+  for (let i=0;i<3;i++) {
+    h.advance(14_999);
+    await Promise.all([host.get(),entrant.get(),spectator.get()]);
+  }
+  assert.equal((await host.state()).players.find(p=>p.id===guest.name).online,false);
+  assert.equal((await host.state()).playing,true);
+  h.advance(3);
+  const after = await host.state();
+  assert.equal(after.round,null);
+  assert.deepEqual(after.players.map(p=>[p.id,p.participation]),[['A','player'],['C','player'],['D','spectator']]);
+  assert.equal((await guest.get()).status,401);
+  assert.deepEqual((await host.history()).record,[]);
+});
+
+test('a swap adjusts Tier nominations and a spectator host can start the frozen roster',async()=>{
+  const h = harness();
+  const host = await h.join('A');
+  for (const name of ['B','C','D']) await h.join(name);
+  await host.send('choose',{choice:'tier'});
+  await host.send('settings',{settings:{mode:3,difficulty:'easy',nominatedSetter:'B',nominatedParent:'C'}});
+  assert.equal((await host.send('swapPlayers',{player:'C',other:'D'})).status,200);
+  assert.deepEqual((await host.state()).players.map(p=>p.id),['A','B','D','C']);
+  assert.equal((await host.state()).settings.nominatedParent,'D');
+  assert.equal((await host.send('participation',{player:'D',spectating:true})).status,200);
+  assert.equal((await host.send('participation',{player:'A',spectating:true})).status,200);
+  assert.equal((await host.state()).settings.nominatedParent,'C');
+  const start = await host.send('start');
+  assert.equal(start.status,200);
+  assert.deepEqual(h.raw().round.ids,['B','C']);
+  assert.equal(start.state.host,'A');
+  assert.equal((await host.send('end')).status,200);
+  assert.deepEqual(watchers(await host.state()),['A','D']);
 });

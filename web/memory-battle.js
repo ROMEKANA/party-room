@@ -43,8 +43,7 @@ export function memorySettings(root,s,send,tab = null) {
   }
   if (tab === null) {
     root.append(form);
-    if (s.startProblem) root.append(el('p','deck-message',s.startProblem));
-  }
+    }
 }
 
 const ADVANCED_RULE_TEXT = {
@@ -209,7 +208,9 @@ function mount(root,settings,title,send,serverNow,signal) {
   guide.setAttribute('role','status');
   const damage = el('p','memory-damage');
   feedback.append(guide,damage);
-  footer.append(feedback);
+  const finalScores = el('ul','memory-final-scores');
+  finalScores.hidden = true;
+  footer.append(feedback,finalScores);
   root.append(stage,footer);
 
   let round,me,selected = null,pending = null,soundOnDeadline = false,actionKey,actions;
@@ -306,6 +307,10 @@ function mount(root,settings,title,send,serverNow,signal) {
     root.classList.toggle('memory-has-winner',Boolean(finalBoard));
     root.classList.toggle('memory-special-winner',Boolean(finalBoard?.specialWin));
     feedback.hidden = finished;
+    if (finished && finalScores.hidden) {
+      for (const {id,hp} of finalBoard.players) finalScores.append(el('li','',id+' · HP '+hp));
+    }
+    finalScores.hidden = !finished;
     const nextActionKey = JSON.stringify([finished,host,viewer,startProblem]);
     if (actionKey !== nextActionKey) {
       actionKey = nextActionKey;

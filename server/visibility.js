@@ -22,7 +22,6 @@ import {werewolfView,wolfSettings} from './werewolf.js';
 export function visible(s, id, now) {
   const r = s.game === TIER ? s.round : null;
   const active = playing(s);
-  const gameIds = active ? s.round.ids : gameMembers(s).map(p => p.id);
   const participant = Boolean(r?.ids.includes(id));
   const showAuthors = r?.mode === 2 ? r.settings.mode2ShowAuthors : r?.settings.mode3ShowAuthors;
   const hideAuthors = r && r.mode !== 1 && active && (!participant || (id === r.parent && !showAuthors));
@@ -36,18 +35,18 @@ export function visible(s, id, now) {
     startProblem:currentStartProblem(s,now),
     players:members(s).map(p => {
       let mark = null;
-      if (r?.mode === 4) {
+      if (active && r?.mode === 4) {
         mark = consensusProgress(r,p.id);
-      } else if (r?.mode === 1) {
+      } else if (active && r?.mode === 1) {
         if (Object.hasOwn(r.votes,p.id)) mark = r.votes[p.id];
         else if (r.cards[r.turn].owner === p.id && r.cards[r.turn].word) mark = 'done';
       } else if (r?.phase === 'input' && r.ids.includes(p.id) && p.id !== r.parent &&
           !(r.mode === 3 && hideAuthors)) {
         mark = r.cards.filter(c => c.owner === p.id && !c.word).length || 'done';
       }
-      if (s.game === CIRCLE && s.round?.turn === p.id) mark = 'turn';
+      if (active && s.game === CIRCLE && s.round?.turn === p.id) mark = 'turn';
       return {id:p.id,color:p.color,avatarId:resolveAvatarId(p.avatarId,p.color),online:isOnline(p,now),left:p.left,mark,
-        spectator:Boolean(s.game && !gameIds.includes(p.id))};
+        participation:p.participation,spectator:p.participation !== 'player'};
     }),
     round:null,
   };

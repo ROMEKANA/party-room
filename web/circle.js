@@ -16,7 +16,6 @@ export function circleSettings(root,s) {
     ['対応人数','2〜6人'],['初期手札','○3枚・×1枚'],['勝利条件','2勝するか、最後の1人になる'],
   ]) settings.append(el('dt','',label),el('dd','',value));
   root.append(settings);
-  if (s.startProblem) root.append(el('p','deck-message',s.startProblem));
 }
 
 export function circleTable(root,g,send) {

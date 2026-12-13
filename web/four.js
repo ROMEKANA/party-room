@@ -32,8 +32,7 @@ export function fourSettings(root,s,send,tab = null) {
   }
   if (tab === null) {
     root.append(container);
-    if (s.startProblem) root.append(el('p','deck-message',s.startProblem));
-  }
+    }
 }
 
 export const fourResultLabel = winner => winner === null ? '引き分け' : winner+'の勝ち！';
@@ -81,13 +80,30 @@ function makeBoard(size) {
   return {board,paint};
 }
 
-export function fourResult(root,record) {
+export function fourResult(root,record,players) {
   const {board,paint} = makeBoard(record.board.length);
   const stage = el('div','game-stage four-stage four-final');
   const winner = record.outcome ? record.outcome.winner : record.winner;
   paint(record.board,record.outcome?.line ?? record.line);
   stage.append(board);
   root.append(el('h2','four-winner',fourResultLabel(winner)),stage);
+  if (players) {
+    const roster = el('ul','four-result-players');
+    roster.setAttribute('aria-label','対戦時の参加者とコマの色');
+    for (const {id} of players) {
+      const row = el('li','',id);
+      const color = FOUR_COLORS[record.pieces[id]];
+      if (color) {
+        const piece = el('span','four-result-piece');
+        piece.style.background = color.color;
+        piece.setAttribute('role','img');
+        piece.setAttribute('aria-label',color.label);
+        row.prepend(piece);
+      }
+      roster.append(row);
+    }
+    root.append(roster);
+  }
 }
 
 export function fourHistory(root,record) {

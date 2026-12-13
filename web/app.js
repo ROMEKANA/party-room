@@ -2,7 +2,7 @@ import {COLORS,MODES} from './config.js';
 import {$,board,button,el,fit,progress,resultSummary,showLife,showProgress} from './board.js';
 import {connect,storedAvatarId,storedName} from './sync.js';
 import {PLAYER_NAME_ERROR,normalizePlayerName,resolveAvatarId,validPlayerName} from './player-profile.js';
-import {avatarPicker,renderPlayers} from './player-display.js';
+import {avatarPicker,renderPlayers,roomPlayer} from './player-display.js';
 import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {placementProblem,remainingCards} from './placement.js';
 import {isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
@@ -28,9 +28,9 @@ const war = blackWhiteWarUI();
 const four = fourUI();
 const memory = memoryBattleUI();
 const werewolf = werewolfUI();
-let wolfRoster;
+let roomRoster, swap;
 let ownBoardRound, ownCardsHidden = false;
-const panel = dialogs(()=>state,send,(id,game)=>sync.history(id,game));
+const panel = dialogs(()=>state,send,(id,game)=>sync.history(id,game),beginSwap);
 const sync = connect((next,previous,fresh) => {
   if (next.scope !== previous?.scope || next.game !== previous?.game || next.me !== previous?.me) discardSounds();
   state = next;
@@ -137,34 +137,79 @@ document.addEventListener('pointerdown',keepScreenAwake,{passive:true});
 window.addEventListener('pageshow',keepScreenAwake);
 keepScreenAwake();
 
-function renderRoomPlayers(s,select) {
+const app = document.querySelector('.app');
+const swapShade = $('player-swap-shade');
+const swapCancel = $('player-swap-cancel');
+swapCancel.onclick = ()=>endSwap(true);
+document.addEventListener('keydown',event=>{
+  if (event.key==='Escape' && swap) endSwap(true);
+});
+
+function paintSwap() {
+  swapShade.hidden = swapCancel.hidden = !swap;
+  app.classList.toggle('swapping-players',Boolean(swap));
+  for (const child of app.children) {
+    if (!['players','player-swap-cancel','player-swap-shade'].includes(child.id)) child.inert = Boolean(swap);
+  }
+}
+
+function beginSwap(id) {
+  if (!state || state.me !== state.host || state.playing || !state.players.some(p=>p.id===id)) return;
+  swap = {id,scope:state.scope};
+  paintSwap();
+  renderRoomPlayers(state);
+  $('players').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+}
+
+function endSwap(focus = false) {
+  const selected = swap?.id;
+  swap = null;
+  paintSwap();
+  if (state) renderRoomPlayers(state);
+  if (focus) [...$('players').children].find(player=>player.dataset.player===selected)?.focus({preventScroll:true});
+}
+
+function pickRoomPlayer(id) {
+  if (!swap) return panel.open('player',{id});
+  const first = swap.id;
+  endSwap(true);
+  if (first !== id) void send('swapPlayers',{player:first,other:id});
+}
+
+function renderRoomPlayers(s) {
   const {round,game,host,me} = s;
-  const roster = s.roundPlayers ?? s.players;
-  const battle = isBattle(game) && round;
   const circle = game === CIRCLE && round;
   const parent = circle ? round.players[round.parent]?.name : round?.parent;
   const turn = circle ? round.players[round.turn]?.name : round?.turn;
-  const players = roster.filter(p=>!p.left).map(player=>{
-    const {id,spectator} = player;
-    const roles = [
-      id === host ? 'ホスト' : '',
-      id === parent ? '親' : '',
-      id === turn ? '手番' : '',
-      spectator ? '観戦' : '',
-    ].filter(Boolean);
-    const fighter = battle ? round.players.find(p=>p.id === id) : null;
-    const mark = fighter ? battlePlayerMark(round,fighter) : player.mark;
-    const scores = round?.scores;
-    const score = !spectator && scores && Object.hasOwn(scores,id) ? scores[id] : undefined;
-    const entry = {...player,roles:game === BLACK_WHITE_WAR && round ? [] : roles,mark,score};
-    if (game===WEREWOLF && round) return wolfPlayer(entry,round);
-    if (isMemoryBattle(game) && round) {
-      const finalPlayer = round.finalBoard?.players.find(p=>p.id === id);
-      return memoryPlayer(finalPlayer ? {...entry,...finalPlayer} : entry,round);
-    }
-    return game === FOUR && round ? fourPlayer(entry,round.pieces,s.playing ? round.order : []) : entry;
+  const players = s.players.map(player=>{
+    const entry = roomPlayer(player,host);
+    if (!s.playing || player.spectator) return {...entry,mark:null};
+    const {id} = player;
+    if (id === parent) entry.roles.push('親');
+    if (id === turn) entry.roles.push('手番');
+    const gamePlayer = s.roundPlayers?.find(p=>p.id === id);
+    if (gamePlayer) entry.mark = gamePlayer.mark;
+    if (isBattle(game)) {
+      const fighter = round.players.find(p=>p.id === id);
+      if (fighter) entry.mark = battlePlayerMark(round,fighter);
+    } else if (game===WEREWOLF) {
+      const shown = wolfPlayer(entry,round);
+      return shown.dead ? {...shown,roles:[...entry.roles,'死亡']} : shown;
+    } else if (isMemoryBattle(game)) return memoryPlayer(entry,round);
+    else if (game===FOUR) return fourPlayer(entry,round.pieces,round.order);
+    return entry;
   });
-  renderPlayers($('players'),players,{me,select,selected:resultPlayer,selectionLabel:id=>id+'のTier表'});
+  const key = JSON.stringify([players,me,host,swap?.id]);
+  if (key === roomRoster) return;
+  roomRoster = key;
+  const root = $('players');
+  const focused = root.contains(document.activeElement) ? document.activeElement.dataset.player : null;
+  renderPlayers(root,players,{me,select:me===host ? pickRoomPlayer : null,selected:swap?.id,menu:!swap,
+    selectionLabel:id=>swap ? id+'を入れ替え先に選ぶ' : id+'のプレイヤー操作'});
+  [...root.children].forEach((element,index)=>{
+    element.dataset.player = players[index].id;
+    if (players[index].id === focused) element.focus({preventScroll:true});
+  });
 }
 
 function partyActions({me,host,playing,round,startProblem},send) {
@@ -175,7 +220,10 @@ function partyActions({me,host,playing,round,startProblem},send) {
   actions.append(start);
   if (round) actions.append(button('設定に戻る',()=>send('backSettings')));
   actions.append(button('ロビーに戻る',()=>send('lobby')));
-  return actions;
+  if (!startProblem) return actions;
+  const footer = el('div','party-start');
+  footer.append(el('p','deck-message',startProblem),actions);
+  return footer;
 }
 
 function render() {
@@ -191,7 +239,7 @@ function render() {
   for (const id of ['intro','board','deck']) $(id).hidden = !tierBoard;
   $('party').hidden = !state || tierBoard;
   $('rules').hidden = $('settings').hidden = !state?.game;
-  document.querySelector('.app').classList.toggle('party-layout',Boolean(state && !tierBoard));
+  app.classList.toggle('party-layout',Boolean(state && !tierBoard));
   const battleGame = isBattle(state?.game);
   if (!battleGame || !r) battle.reset();
   const numberGame = state?.game === NUMBER_CLASH;
@@ -205,11 +253,10 @@ function render() {
   const wolfGame = state?.game === WEREWOLF;
   document.documentElement.classList.toggle('wolf-game',wolfGame);
   document.documentElement.classList.toggle('wolf-night',wolfGame && r?.phase==='night');
-  if (!wolfGame) {
-    werewolf.reset();
-    wolfRoster = undefined;
-  }
+  if (!wolfGame) werewolf.reset();
   if (!fourGame || !state?.playing) four.reset();
+  if (swap && (!state || swap.scope!==state.scope || state.me!==state.host || state.playing ||
+      !state.players.some(p=>p.id===swap.id))) endSwap();
   if (!state) {
     lastScreen = '';
     notice('');
@@ -217,14 +264,9 @@ function render() {
     return;
   }
   const s = state;
-  const watching = warGame && r ? !r.ids.includes(s.me) : isBattle(s.game) && r ? !r.players.some(p=>p.id===s.me) :
-    s.players.find(p=>p.id===s.me)?.spectator;
+  const watching = s.players.find(p=>p.id===s.me)?.spectator;
+  renderRoomPlayers(s);
   if (wolfGame) {
-    const roster = JSON.stringify([s.roundPlayers ?? s.players,s.host,s.me,r?.dead,r?.roles,r?.scores]);
-    if (roster!==wolfRoster) {
-      wolfRoster = roster;
-      renderRoomPlayers(s);
-    }
     lastScreen = '';
     const root = $('party');
     root.className = 'game-layout party-screen wolf-screen';
@@ -236,7 +278,6 @@ function render() {
     const key = JSON.stringify(s);
     if (key !== lastScreen) {
       lastScreen = key;
-      renderRoomPlayers(s);
       const root = $('party');
       if (memoryBoard) {
         root.className = 'game-layout party-screen memory-screen';
@@ -283,7 +324,6 @@ function render() {
         const title = el('h1','party-title',GAMES[s.game].title);
         if (watching) title.append(el('span','spectator-status','観戦中'));
         if (!r || (!battleGame && !fourGame) || watching) root.append(title);
-        if (watching && !r) root.append(el('p','deck-message','空きができると順番に参加します。'));
         if (battleGame) {
           if (r) battle.render(root,s,send,sync.serverNow,panel.open);
           else battleSettings(root,s,send);
@@ -294,7 +334,7 @@ function render() {
           if (r) numberClash.render(root,s,send,sync.serverNow);
           else numberSettings(root,s,send);
         } else if (fourGame) {
-          if (r) fourResult(root,r);
+          if (r) fourResult(root,r,s.roundPlayers);
           else fourSettings(root,s,send);
         } else if (memoryGame) {
           if (r) memoryResult(root,r);
@@ -308,11 +348,10 @@ function render() {
             patch=>send('settings',{settings:patch})));
           settings.append(...columns);
           root.append(settings);
-          if (s.startProblem) root.append(el('p','deck-message',s.startProblem));
         }
         const actions = partyActions(s,send);
         if (actions) root.append(actions);
-        else if (!r && !host) root.append(el('p','deck-message','ホストがゲームを開始します。'));
+        else if (!r && !host) root.append(el('p','deck-message',s.startProblem || 'ホストがゲームを開始します。'));
       }
     }
     panel.render();
@@ -329,14 +368,9 @@ function render() {
   const key = JSON.stringify([s,consensusResult ? resultPlayer : null,hideCards]);
   if (lastScreen !== key) {
     lastScreen = key;
-    if (consensusResult) {
-      renderRoomPlayers(s,id=>{
-        resultPlayer=id;
-        panel.close();
-        render();
-        $('players').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
-      });
-    } else renderRoomPlayers(s);
+    const picker = $('tier-result-picker');
+    picker.hidden = !consensusResult;
+    if (consensusResult) tierResultPicker(picker,r);
     board(consensusResult ? {...s,round:{...r,cards:consensusBoard(r,resultPlayer)}} : s,card=>{
       const live = state.round;
       if (live?.mode===2 && live.canPlace && live.cards.some(c=>c.id===card.id&&c.placed)) {
@@ -373,6 +407,32 @@ function render() {
   }
   panel.render();
 }
+function tierResultPicker(root,round) {
+  const index = round.players.findIndex(player=>player.id===resultPlayer);
+  const choose = (id,focusIndex)=>{
+    resultPlayer = id;
+    render();
+    root.children[focusIndex].focus({preventScroll:true});
+  };
+  const step = (offset,focusIndex,label,symbol)=>{
+    const next = button(symbol,()=>{
+      choose(round.players[(index+offset+round.players.length)%round.players.length].id,focusIndex);
+    });
+    next.setAttribute('aria-label',label);
+    return next;
+  };
+  const people = el('select');
+  people.setAttribute('aria-label','表示するTier表');
+  for (const {id} of round.players) {
+    const option = el('option','',id+'のTier表');
+    option.value = id;
+    option.selected = id === resultPlayer;
+    people.append(option);
+  }
+  people.onchange = ()=>choose(people.value,1);
+  root.replaceChildren(step(-1,0,'前のTier表','‹'),people,step(1,2,'次のTier表','›'));
+}
+
 function deck(s,ownBoard,hideCards) {
   const r = s.round, host = s.host===s.me, area = $('current'), choices = $('choices');
   const prior = area.querySelector('.hero-card')?.dataset.card;
@@ -473,6 +533,16 @@ function deck(s,ownBoard,hideCards) {
   } else if (r.phase==='result') {
     label(r.mode===4 ? consensusOutcome(r.result) : r.result.win?'クリア！':'ラウンド終了 · 失敗');
     if (r.mode!==4) line(resultSummary({...r,correctCount:r.feedback?.score}));
+    if (r.mode!==4) {
+      const players = el('ul','tier-result-scores');
+      players.setAttribute('aria-label','対戦時の参加者');
+      for (const {id} of s.roundPlayers) {
+        const points = r.scores ? ' '+(r.scores[id] ?? 0)+'点' : '';
+        const role = id===r.parent ? '（親）' : '';
+        players.append(el('li','',id+role+points));
+      }
+      area.append(players);
+    }
     if (r.mode===1 && r.history.length) add('誤答の詳細',()=>panel.open('history'));
     if (host && s.startProblem) line(s.startProblem);
     if (ownBoard) toggleOwnBoard();

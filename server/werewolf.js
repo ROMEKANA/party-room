@@ -45,7 +45,7 @@ export function updateWolfSettings(stored,patch,participantCount) {
 }
 
 export function wolfStartProblem(settings,count) {
-  if (count < WOLF_MIN || count > WOLF_MAX) return '開始には接続中のプレイヤーが4〜10人必要です。';
+  if (count < WOLF_MIN || count > WOLF_MAX) return '開始にはプレイヤーが4〜10人必要です。';
   const wolves = settings.roles.wolf;
   if (wolves < 1 || wolves > Math.floor(count/2)) return '人狼を1人以上、参加人数の半数以下にしてください。';
   if (wolfRoleCount(settings.roles) > count) return '役職人数が参加人数を超えています。';

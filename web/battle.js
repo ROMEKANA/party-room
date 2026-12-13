@@ -117,7 +117,6 @@ export function battleSettings(root,s,send,tab = null) {
   }
   grid.append(left,right);
   root.append(grid);
-  if (tab === null && s.startProblem) root.append(el('p','deck-message',s.startProblem));
 }
 
 export const battleOutcome = outcome => outcome.draw ? '引き分け' :

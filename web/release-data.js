@@ -82,7 +82,12 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「白黒戦争」を追加',changes:[
+  {version:VERSION,title:'観戦者とプレイヤー管理を刷新',changes:[
+    {description:'ホストは上部のアイコンから観戦者指定、順番の入れ替え、ホスト譲渡、キックができます。',gameIds:[]},
+    {description:'対戦中に入室した人は試合終了後にプレイヤーになります。指定した観戦者は解除まで観戦を続けます。',gameIds:[]},
+    {description:'全員一致モードの結果では、Tier表の上にある名前欄と左右ボタンで表示を切り替えられます。',gameIds:[TIER]},
+  ]},
+  {version:'10.0.0',title:'「白黒戦争」を追加',changes:[
     {description:'1〜8の白黒札を使う1対1の読み合いを追加しました。交互・同時伏せを選べ、全8回を終えると数字が一斉に公開されます。',gameIds:[BLACK_WHITE_WAR]},
   ]},
   {version:'9.2.0',title:'全ゲームに効果音を追加',changes:[

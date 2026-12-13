@@ -35,8 +35,7 @@ export function warSettings(root,s,send,tab = null) {
   }
   if (tab === null) {
     root.append(container);
-    if (s.startProblem) root.append(el('p','deck-message',s.startProblem));
-  }
+    }
 }
 
 function paintCard(element,color,number,selected = false) {
