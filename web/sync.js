@@ -1,6 +1,6 @@
 import {VERSION,newerVersion} from './version.js';
 import {isAvatarId} from './player-profile.js';
-import {WEREWOLF} from './games.js';
+import {HINT_GAME,WEREWOLF} from './games.js';
 import {readStorage,writeStorage} from './storage.js';
 
 const WOLF_RECOVERY = 'party-room-wolf-recovery:';
@@ -73,7 +73,7 @@ export function connect(onState,onError,onClose,onUpdate) {
         online = data.online;
         const old = state;
         state = data.state;
-        if (token && state.game===WEREWOLF && (!state.round || state.round.participant)) {
+        if (token && (state.game===WEREWOLF || state.game===HINT_GAME) && (!state.round || state.round.participant)) {
           const round = state.round?.id ?? null;
           if (data.wolfRecovery || wolfRecovery(state.me)?.round!==round) {
             writeStorage(device,WOLF_RECOVERY+state.me,JSON.stringify({round,key:data.wolfRecovery ?? token}));
@@ -176,7 +176,7 @@ export function connect(onState,onError,onClose,onUpdate) {
       }
     },
     async send(type,fields = {},base = state?.round) {
-      const independentMove = ['battleMove','fourColumn','memoryCard','numberCard','warCard'].includes(type);
+      const independentMove = ['battleMove','fourColumn','memoryCard','numberCard','warCard','hintSubmit'].includes(type);
       if (!token || (!independentMove && pending) || (available() && !state?.playing && type !== 'leave')) return false;
       const g = generation, epoch = visibilityEpoch;
       if (!independentMove) pending = true;
@@ -198,7 +198,7 @@ export function connect(onState,onError,onClose,onUpdate) {
       } catch (error) {
         if (g !== generation) return false;
         if (error.code === 'disconnected') stop(error.message);
-        else if (independentMove && ['battleClosed','fourClosed','memoryClosed','numberClosed','warClosed','stale'].includes(error.code)) schedule(0);
+        else if (independentMove && ['battleClosed','fourClosed','memoryClosed','numberClosed','warClosed','hintClosed','stale'].includes(error.code)) schedule(0);
         else if (error.code === 'updateRequired' || error.code === 'stale') {
           onError(error.message,false);
           schedule(0);

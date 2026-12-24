@@ -2,10 +2,11 @@ import {action,checkScope} from './game.js';
 import {readHistory} from './history.js';
 import {GameError, HEARTBEAT_MS, connected, departedPlayers, isExpired, join, playing, reconcile, requireGame} from './room.js';
 import {update} from './store.js';
-import {GAME_IDS,BLACK_WHITE_WAR,FOUR,NUMBER_CLASH,TIER,WEREWOLF,isBattle,isMemoryBattle} from '../web/games.js';
+import {GAME_IDS,BLACK_WHITE_WAR,HINT_GAME,FOUR,NUMBER_CLASH,TIER,WEREWOLF,isBattle,isMemoryBattle} from '../web/games.js';
 import {VERSION,newerVersion,validVersion} from '../web/version.js';
 import {visible} from './visibility.js';
 import {advanceBattle} from './battle.js';
+import {advanceHint,HINT_OPERATIONS} from './hint-game.js';
 import {advanceWar} from './black-white-war.js';
 import {advanceNumberClash} from './number-clash.js';
 import {advanceFour} from './four.js';
@@ -14,6 +15,7 @@ import {advanceMemoryBattle} from './memory-battle.js';
 import {advanceWerewolf,WOLF_OPERATIONS} from './werewolf.js';
 
 function progressTurn(s,now) {
+  if (s.game === HINT_GAME && s.round) return advanceHint(s,now);
   if (!s.round || !(isBattle(s.game) || s.game === NUMBER_CLASH || s.game === BLACK_WHITE_WAR || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game))) return;
   const departed = departedPlayers(s);
   if (s.game === WEREWOLF) advanceWerewolf(s.round,now,departed);
@@ -27,8 +29,12 @@ function progressTurn(s,now) {
 // The immediately preceding release uses the same live match protocol.
 const MIN_PROTOCOL_VERSION = '9.1.2';
 const WAR_PROTOCOL_VERSION = '10.0.0';
-const hideWar = (s,clientVersion) => newerVersion(WAR_PROTOCOL_VERSION,clientVersion) &&
-  (s.game === BLACK_WHITE_WAR || s.game === null && s.selectedGame === BLACK_WHITE_WAR);
+const HINT_PROTOCOL_VERSION = '11.0.0';
+const hideGame = (s,clientVersion) => {
+  const game = s.game ?? s.selectedGame;
+  return game === BLACK_WHITE_WAR && newerVersion(WAR_PROTOCOL_VERSION,clientVersion) ||
+    game === HINT_GAME && newerVersion(HINT_PROTOCOL_VERSION,clientVersion);
+};
 const lobbyView = s => ({...s,game:null,selectedGame:TIER,round:null});
 
 const json = (value,status = 200) => Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
@@ -49,7 +55,7 @@ export async function api(request, db, now = Date.now()) {
         progressTurn(s,now);
         return {id:p.id,token:p.token,wolfRecovery:p.wolfRecovery,pruneHistory:true};
       },now);
-      if (hideWar(updated.state,clientVersion)) updated.state = lobbyView(updated.state);
+      if (hideGame(updated.state,clientVersion)) updated.state = lobbyView(updated.state);
       return reply(updated,updated.result.id,now,{token:updated.result.token,wolfRecovery:updated.result.wolfRecovery});
     }
     const isAction = path === '/api/action' && request.method === 'POST';
@@ -67,17 +73,20 @@ export async function api(request, db, now = Date.now()) {
       const p = s.players.find(person => person.token === token && !person.left && !isExpired(person,now));
       if (p && (isAction || p.seen + HEARTBEAT_MS <= now)) p.seen = Math.max(p.seen,now);
       reconcile(s,now);
-      if (!p) return {disconnected:true};
+      if (!p) {
+        if (s.game === HINT_GAME) progressTurn(s,now);
+        return {disconnected:true};
+      }
       id = p.id;
       const wasPlaying = playing(s);
       progressTurn(s,now);
-      if (isAction && (s.game===WEREWOLF || s.game===BLACK_WHITE_WAR || isMemoryBattle(s.game)) && wasPlaying && !playing(s)) {
+      if (isAction && (s.game===WEREWOLF || s.game===BLACK_WHITE_WAR || s.game===HINT_GAME || isMemoryBattle(s.game)) && wasPlaying && !playing(s)) {
         return {error:new GameError('対戦が終了しました。結果画面を確認してください。',409,'stale')};
       }
       if (isAction) {
         requireGame(typeof a.id === 'string' && /^[a-f0-9-]{36}$/i.test(a.id),'操作IDが無効です。',400);
         if (!p.last.includes(a.id)) {
-          if (a.type !== 'leave' && (hideWar(s,clientVersion) || !playing(s) && newerVersion(VERSION,clientVersion))) {
+          if (a.type !== 'leave' && (hideGame(s,clientVersion) || !playing(s) && newerVersion(VERSION,clientVersion))) {
             return {error:updateRequired()};
           }
           const resetHistory = a.type === 'resetHistory' || a.type === 'resetWolfHistory';
@@ -95,7 +104,7 @@ export async function api(request, db, now = Date.now()) {
             try {
               action(s,p,a,now);
             } catch (error) {
-              if (!['battleMove','numberCard','fourColumn','memoryCard','warCard',...WOLF_OPERATIONS].includes(a.type) || !(error instanceof GameError)) throw error;
+              if (!['battleMove','numberCard','fourColumn','memoryCard','warCard',...WOLF_OPERATIONS,...HINT_OPERATIONS].includes(a.type) || !(error instanceof GameError)) throw error;
               // A late or invalid action can still move a deadline forward for everyone.
               return {error};
             }
@@ -120,12 +129,12 @@ export async function api(request, db, now = Date.now()) {
     }
     if (a?.type === 'leave') return json({ok:true});
     const online = onlineMask(updated.state,now);
-    const warHidden = hideWar(updated.state,clientVersion);
-    if (!protocolOutdated && !warHidden && !isAction && request.headers.get('X-Room-Revision') === String(updated.revision) &&
+    const gameHidden = hideGame(updated.state,clientVersion);
+    if (!protocolOutdated && !gameHidden && !isAction && request.headers.get('X-Room-Revision') === String(updated.revision) &&
         request.headers.get('X-Room-Online') === online) {
       return json({revision:updated.revision,at:now,version:VERSION,unchanged:true});
     }
-    if (protocolOutdated || warHidden) {
+    if (protocolOutdated || gameHidden) {
       // A minimal lobby view lets cached clients notice the new version.
       updated.state = lobbyView(updated.state);
     }

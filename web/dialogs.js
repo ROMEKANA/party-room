@@ -4,9 +4,10 @@ import {playerDisplay,roomPlayer} from './player-display.js';
 import {$,button,cardDescription,el,fit} from './board.js';
 import {consensusDetail} from './consensus.js';
 import {historyDetail,historyList} from './history.js';
-import {JOB_BATTLE,isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,WEREWOLF,GAMES,GAME_IDS,HISTORY_MINUTES,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from './games.js';
+import {JOB_BATTLE,isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,HINT_GAME,NUMBER_CLASH,WEREWOLF,GAMES,GAME_IDS,HISTORY_MINUTES,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from './games.js';
 import {CIRCLE_RULES,circleSettings} from './circle.js';
 import {BATTLE_RULES,JOB_BATTLE_RULES,battleSettings,jobDetails} from './battle.js';
+import {hintRules,hintSettings,renderHintTopic} from './hint-game.js';
 import {WAR_RULES,warSettings} from './black-white-war.js';
 import {NUMBER_RULES,numberSettings} from './number-clash.js';
 import {FOUR_RULES,fourSettings} from './four.js';
@@ -87,6 +88,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
   function automatic(s) {
     const r = s?.round;
     if (!r) return null;
+    if (s.game === HINT_GAME) return r.phase === 'topic' && r.candidate ? {kind:'hintTopic'} : null;
     if (r.phase==='topic' && r.setter===s.me) return {kind:'topic'};
     if (r.input) {
       const turn = JSON.stringify([r.id,r.input.id,s.me]);
@@ -163,7 +165,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
       stablePanels.includes(kind) ? null : r?.version,r?.input?.id,
       ['input','ownCards'].includes(kind) && r?.mode===4 ? r.ownCards : null,
       kind==='settings'?[s?.settings,s?.host,r?.phase,tab===1?s?.players.map(p=>[p.id,p.participation]):null,
-        s?.battle,s?.numberSettings,s?.warSettings,s?.fourSettings,s?.wolfSettings,s?.memorySettings,isBattle(s?.game) || s?.game===FOUR ? s.players : null]:null,
+        s?.hintSettings,s?.game===HINT_GAME ? s.players : null,s?.battle,s?.numberSettings,s?.warSettings,s?.fourSettings,s?.wolfSettings,s?.memorySettings,isBattle(s?.game) || s?.game===FOUR ? s.players : null]:null,
       ['menu','playerManagement','player','confirmPlayer'].includes(kind)?[s?.host,s?.players,s?.playing]:null,
       kind==='battleJobDetail'?r?.familiars:null,
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
@@ -187,9 +189,9 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
     if (!active) return;
     problem = '';
     const titles = {battleJobDetail:'職業と行動の詳細',releaseHistory:'アップデート情報',settings:'ゲーム設定',rules:active.data?.fromList ? GAMES[active.game].title+'の遊び方' : '遊び方',ruleList:'ゲームルール',menu:'ルームメニュー',
-      input:'単語を提出',topic:'お題を決める',vote:'配置に投票',confirmTurn:'あなたの番です',
+      input:'単語を提出',hintTopic:'お題を決める',hintPass:'回答をパス',topic:'お題を決める',vote:'配置に投票',confirmTurn:'あなたの番です',
       preview:'カード詳細',move:'カード詳細',ownCards:'自分の投稿',editWord:'投稿を修正',history:'誤答の詳細',roundHistory:active.record?(active.card && active.record.mode===4?'カード詳細':'履歴の結果'):'対戦履歴',resetHistory:'履歴をリセット',resetWolfHistory:'人狼の履歴を消去',resetWolfPoints:'人狼の累積得点を消去',wolfEndDiscussion:'議論を終了',end:'ゲームを途中終了',leave:'ルームから退出',
-      submit:r?.mode===4?'最終確定':'回答を提出',judge:'お題の回答を判定',player:'プレイヤー操作',confirmPlayer:active.data.operation==='kick'?'キックの確認':'ホスト譲渡の確認',playerManagement:'プレイヤー管理',commonSettings:'共通設定',gameList:'ゲーム一覧',lobby:'ロビーに戻る',circleLog:'テーブルの記録'};
+      submit:r?.mode===4?'最終確定':'回答を提出',judge:'お題の回答を判定',player:'プレイヤー操作',confirmPlayer:active.data?.operation==='kick'?'キックの確認':'ホスト譲渡の確認',playerManagement:'プレイヤー管理',commonSettings:'共通設定',gameList:'ゲーム一覧',lobby:'ロビーに戻る',circleLog:'テーブルの記録'};
     const head = el('div','modal-head');
     const title = el('h2','',titles[kind]);
     title.id = 'dialog-title';
@@ -435,6 +437,15 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
     } else if (kind==='battleJobDetail') {
       const {player,action,familiarResult} = active.data;
       jobDetails(body,player,action,r?.familiars?.find(entry=>entry.owner === player.id),familiarResult);
+    } else if (kind==='hintTopic') {
+      const input = renderHintTopic(body,r,act,drafts.get(r.id) ?? '',value=>drafts.set(r.id,value));
+      if (focused) input.focus({preventScroll:true});
+    } else if (kind==='hintPass') {
+      text('このラウンドの回答をパスしますか？');
+      actions(button('キャンセル',close),button('パスする',()=>done('hintPass'),'primary'));
+    } else if (kind==='settings' && s.game===HINT_GAME) {
+      hintSettings(body,s,act);
+      if (s.host===s.me) body.append(button('決定',close,'primary settings-done'));
     } else if (kind==='settings' && s.game===WEREWOLF) {
       body.append(wolfTabs(['基本','詳細'],tab,index=>{tab=index;render(true);}));
       if (tab===1) wolfDetails(body,s,act,open);
@@ -454,6 +465,8 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
     } else if (kind==='settings') {
       tierSettings(body,s,tab,i=>{tab=i;render(true);},patch=>act('settings',{settings:patch}),()=>open('resetHistory'));
       if (s.host===s.me) body.append(button('決定',close,'primary settings-done'));
+    } else if (kind==='rules' && active.game===HINT_GAME) {
+      hintRules(body);
     } else if (kind==='rules' && isMemoryBattle(active.game)) {
       const advanced = active.game === ADVANCED_MEMORY_BATTLE;
       if (advanced) {

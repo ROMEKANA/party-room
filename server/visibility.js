@@ -3,10 +3,12 @@ import {currentInput, lifeStatus, orderedCards} from './round.js';
 import {consensusProgress,consensusView} from './consensus.js';
 import {currentCardId} from './placement.js';
 import {judgeId} from './mode23.js';
-import {isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,TIER,WEREWOLF,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from '../web/games.js';
+import {isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,HINT_GAME,NUMBER_CLASH,TIER,WEREWOLF,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from '../web/games.js';
 import {currentStartProblem} from './game.js';
 import {view as circleView} from './circle.js';
 import {battleView} from './battle.js';
+import {hintView} from './hint-game.js';
+import {hintSettingsFor} from '../web/hint-rules.js';
 import {warView} from './black-white-war.js';
 import {WAR_DEFAULTS} from '../web/black-white-war-rules.js';
 import {numberView} from './number-clash.js';
@@ -88,6 +90,19 @@ export function visible(s, id, now) {
       state.roundPlayers = roundPlayers(s,now).map(p=>({
         ...p, mark:active && (round.phase === 'drop' ? round.submitted.includes(p.id) :
           Object.hasOwn(round.moves,p.id)) ? 'done' : null,
+      }));
+    }
+    return state;
+  }
+  if (s.game === HINT_GAME) {
+    state.hintSettings = hintSettingsFor(s.hintSettings,gameMembers(s).map(p=>p.id));
+    const {correct = 0,total = 0,interrupted = false} = s.hintSession ?? {};
+    state.hintScore = {correct,total};
+    if (interrupted) state.hintInterrupted = true;
+    if (s.round) {
+      state.round = hintView(s.round,id);
+      state.roundPlayers = roundPlayers(s,now).map(p=>({
+        ...p,mark:state.round.done?.includes(p.id) ? 'done' : null,
       }));
     }
     return state;

@@ -5,7 +5,7 @@ import {PLAYER_NAME_ERROR,normalizePlayerName,resolveAvatarId,validPlayerName} f
 import {avatarPicker,renderPlayers,roomPlayer} from './player-display.js';
 import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {placementProblem,remainingCards} from './placement.js';
-import {isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
+import {isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,HINT_GAME,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
 import {trackViewport} from './layout.js';
 import {VERSION} from './version.js';
 import {discardSounds,playSound,prepareSound,PUBLIC_SOUND,RESULT_SOUND,soundEnabled,setSoundEnabled} from './sound.js';
@@ -14,6 +14,7 @@ import {lobby} from './party.js';
 import {circlePlay,circleSettings} from './circle.js';
 import {battlePlayerMark,battleSettings,battleUI} from './battle.js';
 import {blackWhiteWarUI,warResult,warSettings} from './black-white-war.js';
+import {hintPlayer,hintSettings,hintUI} from './hint-game.js';
 import {numberClashUI,numberSettings} from './number-clash.js';
 import {fourPlayer,fourResult,fourSettings,fourUI} from './four.js';
 import {dialogs,tierSettings} from './dialogs.js';
@@ -26,6 +27,7 @@ const battle = battleUI();
 const numberClash = numberClashUI();
 const war = blackWhiteWarUI();
 const four = fourUI();
+const hint = hintUI();
 const memory = memoryBattleUI();
 const werewolf = werewolfUI();
 let roomRoster, swap;
@@ -197,6 +199,7 @@ function renderRoomPlayers(s) {
       return shown.dead ? {...shown,roles:[...entry.roles,'死亡']} : shown;
     } else if (isMemoryBattle(game)) return memoryPlayer(entry,round);
     else if (game===FOUR) return fourPlayer(entry,round.pieces,round.order);
+    else if (game===HINT_GAME) return hintPlayer(entry,round);
     return entry;
   });
   const key = JSON.stringify([players,me,host,swap?.id]);
@@ -212,10 +215,10 @@ function renderRoomPlayers(s) {
   });
 }
 
-function partyActions({me,host,playing,round,startProblem},send) {
+function partyActions({me,host,playing,round,startProblem,game},send) {
   if (me !== host || playing) return null;
   const actions = el('div','party-actions');
-  const start = button(round ? 'もう一度遊ぶ' : 'ゲーム開始',()=>send('start'),'primary');
+  const start = button(round ? (game === HINT_GAME ? '続ける' : 'もう一度遊ぶ') : 'ゲーム開始',()=>send('start'),'primary');
   start.disabled = Boolean(startProblem);
   actions.append(start);
   if (round) actions.append(button('設定に戻る',()=>send('backSettings')));
@@ -244,6 +247,15 @@ function render() {
   if (!battleGame || !r) battle.reset();
   const numberGame = state?.game === NUMBER_CLASH;
   if (!numberGame || !r) numberClash.reset();
+  const hintGame = state?.game === HINT_GAME;
+  if (!hintGame || !r) hint.reset();
+  const score = $('hint-score');
+  score.hidden = !hintGame;
+  if (hintGame) {
+    const {correct,total} = state.hintScore;
+    score.querySelector('strong').textContent = total ? Math.round(correct / total * 100)+'%' : '—';
+    score.querySelector('small').textContent = correct+'/'+total+'問正解';
+  }
   const warGame = state?.game === BLACK_WHITE_WAR;
   if (!warGame || !state?.playing) war.reset();
   const fourGame = state?.game === FOUR;
@@ -271,6 +283,17 @@ function render() {
     const root = $('party');
     root.className = 'game-layout party-screen wolf-screen';
     werewolf.render(root,s,send,sync.serverNow,panel.open);
+    panel.render();
+    return;
+  }
+  if (hintGame && r) {
+    const key = JSON.stringify(s);
+    if (key !== lastScreen) {
+      lastScreen = key;
+      const root = $('party');
+      root.className = 'game-layout party-screen hint-screen';
+      hint.render(root,s,send,sync.serverNow,panel.open,partyActions);
+    }
     panel.render();
     return;
   }
@@ -327,6 +350,8 @@ function render() {
         if (battleGame) {
           if (r) battle.render(root,s,send,sync.serverNow,panel.open);
           else battleSettings(root,s,send);
+        } else if (hintGame) {
+          hintSettings(root,s,send);
         } else if (warGame) {
           if (r) warResult(root,r);
           else warSettings(root,s,send);

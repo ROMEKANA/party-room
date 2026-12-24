@@ -1,0 +1,107 @@
+header:has(.hint-score:not([hidden])) {gap:8px}
+header:has(.hint-score:not([hidden])) .brand {min-width:0;white-space:normal;align-items:center}
+header:has(.hint-score:not([hidden])) .brand-version {flex:none}
+header:has(.hint-score:not([hidden])) #nav {margin-inline-start:auto}
+.hint-score {
+  display:grid;
+  flex:none;
+  gap:1px;
+  text-align:end;
+  font-variant-numeric:tabular-nums;
+  line-height:1.05;
+}
+.hint-score strong {font-size:1.08rem}
+.hint-score small {font-size:.6875rem;color:#42604e}
+.hint-score[hidden] {display:none}
+.hint-settings {width:min(100%,410px);align-self:center}
+.hint-settings .setting-row {grid-template-columns:1fr minmax(44%,auto);align-items:center;gap:8px}
+.hint-center {display:flex;flex-direction:column;align-items:stretch;justify-content:center;text-align:center;gap:var(--layout-gap)}
+.hint-with-grid {justify-content:flex-start}
+.hint-screen :is(h2,p),.hint-rule :is(h3,p,ul) {margin:0}
+.hint-screen .hint-stage-title,.hint-outcome {font-size:clamp(1rem,3.9vw,1.5rem);line-height:1.15}
+.hint-outcome {color:#245b41;text-align:center}
+.hint-outcome.hint-incorrect {color:#813933}
+.hint-topic {
+  font-size:clamp(1.25rem,6vw,2rem);
+  font-weight:750;
+  line-height:1.12;
+  overflow-wrap:anywhere;
+}
+.hint-prompt {font-size:.875rem;color:#42604e;overflow-wrap:anywhere}
+.hint-meta {
+  display:grid;
+  grid-template-columns:fit-content(50%) minmax(0,1fr);
+  align-self:center;
+  align-items:start;
+  width:min(100%,450px);
+  gap:2px 10px;
+  min-height:calc(2.5em + 4px);
+  padding:2px 8px;
+  margin:0;
+  font-size:clamp(.75rem,3.6vw,1rem);
+  line-height:1.25;
+  text-align:start;
+}
+.hint-meta dt {color:#42604e;overflow-wrap:anywhere}
+.hint-meta dd {font-weight:650;margin:0;overflow-wrap:anywhere}
+.hint-grid {
+  --hint-columns:2;
+  --hint-grid-rows:var(--hint-rows);
+  display:grid;
+  grid-template-columns:repeat(var(--hint-columns),minmax(0,1fr));
+  grid-auto-rows:minmax(0,1fr);
+  align-self:center;
+  flex:1;
+  min-height:0;
+  width:min(100%,520px);
+  gap:clamp(3px,1vw,7px);
+}
+.hint-screen .hint-grid {max-height:calc(var(--hint-grid-rows)*68px)}
+.hint-card {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+  min-height:0;
+  width:100%;
+  height:100%;
+  border:1px solid #aabdb0;
+  border-radius:9px;
+  padding:2px 4px;
+  gap:2px;
+  background:#fcfdf9;
+  color:#293f38;
+  text-align:center;
+}
+button.hint-card:focus-visible {outline-offset:-2px}
+.hint-card.hint-excluded {color:#46514a;background:#e2e5df;border-color:#aeb5ad}
+.hint-card-text {width:100%;font-size:clamp(.75rem,3.7vw,.9375rem);line-height:1.12;overflow-wrap:anywhere}
+.hint-author {max-width:100%;font-size:.6875rem;line-height:1.1;color:#46584b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hint-footer {display:flex;justify-content:center;align-items:center;gap:5px}
+.hint-footer:empty {display:none}
+.hint-footer > button {flex:1;min-width:0}
+.hint-footer :is(.control,.primary) {min-height:38px}
+.hint-footer .party-start {width:100%}
+.hint-footer .party-actions {width:100%}
+.hint-footer .party-actions button {width:auto;flex:1;padding:5px 3px;min-height:38px}
+.hint-entry {display:flex;flex:1;gap:5px;min-width:0}
+.hint-entry input {margin:0;min-width:0;padding:7px 8px}
+.hint-entry button {width:auto;flex:none;min-height:38px;padding:5px 10px}
+.hint-rule :is(p,li) {font-size:.875rem;line-height:1.5;white-space:pre-line}
+.hint-rule h3 {font-size:.9375rem;margin-bottom:3px}
+.hint-rule ul {padding-inline-start:1.4em}
+.hint-history {display:grid;gap:8px}
+.hint-history .hint-grid {grid-auto-rows:minmax(48px,auto);margin-inline:auto}
+.hint-art {background:#dcece5;gap:5%}
+.hint-art i {display:block;width:20%;aspect-ratio:4/5;border:2px solid #4a7863;border-radius:10%;background:#fafff7;transform:rotate(-9deg)}
+.hint-art i::before,.hint-art i::after {content:'';display:block;width:58%;height:8%;margin:22% auto 0;border-radius:5px;background:#6d9480}
+.hint-art i:nth-child(2) {transform:translateY(-10%);background:#fcf1d6;border-color:#ae7839}
+.hint-art i:nth-child(3) {transform:rotate(9deg);background:#bed5ca}
+.hint-art i:nth-child(3)::before,.hint-art i:nth-child(3)::after {visibility:hidden}
+@media(max-height:470px) {
+  .hint-grid {--hint-columns:3;--hint-grid-rows:var(--hint-compact-rows);gap:3px}
+  .hint-card-text {font-size:.75rem}
+  .hint-center {gap:3px}
+  .hint-screen .hint-stage-title {font-size:1rem}
+}

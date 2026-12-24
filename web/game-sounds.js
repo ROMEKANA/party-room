@@ -1,4 +1,4 @@
-import {TIER,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,WEREWOLF,isBattle,isMemoryBattle} from './games.js';
+import {TIER,CIRCLE,FOUR,BLACK_WHITE_WAR,HINT_GAME,NUMBER_CLASH,WEREWOLF,isBattle,isMemoryBattle} from './games.js';
 
 export function actionSound(game,type) {
   if (game === TIER) {
@@ -69,6 +69,8 @@ export function publicSound(state,previous) {
       return r.judgment === null ? 'draw' : !r.ids.includes(state.me) || r.judgment === state.me ? 'score' : 'miss';
     }
     if (r.colors?.some((color,index)=>color !== null && (old.number !== r.number || old.colors?.[index] === null))) return 'reveal';
+  } else if (game === HINT_GAME) {
+    if (r.phase === 'answer' && old.phase === 'review') return 'reveal';
   } else if (game === NUMBER_CLASH) {
     if (r.phase === 'judgment' && (old.phase !== r.phase || old.turn !== r.turn)) {
       return r.judgment.duplicates.length ? 'miss' : r.judgment.winner ? 'score' : 'draw';

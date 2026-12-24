@@ -1,5 +1,5 @@
 import {DEFAULTS,hasParent,rightNeighbor} from '../web/config.js';
-import {BATTLE,JOB_BATTLE,CIRCLE,DEFAULT_HISTORY_MINUTES,HISTORY_MINUTES,GAMES,TIER,WEREWOLF} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,DEFAULT_HISTORY_MINUTES,HISTORY_MINUTES,GAMES,HINT_GAME,TIER,WEREWOLF} from '../web/games.js';
 import {BATTLE_CHOICES,BATTLE_DEFAULTS} from '../web/battle-rules.js';
 import {JOB_BATTLE_FIXED} from '../web/battle-jobs.js';
 import {randomTopic} from './topics.js';
@@ -9,6 +9,7 @@ import {WAR_CHOICES,WAR_DEFAULTS} from '../web/black-white-war-rules.js';
 import {NUMBER_CHOICES,NUMBER_DEFAULTS} from '../web/number-clash-rules.js';
 import {FOUR_CHOICES,FOUR_DEFAULTS} from '../web/four-rules.js';
 import {ADVANCED_MEMORY_DEFAULTS,MEMORY_CHOICES,MEMORY_DEFAULTS} from '../web/memory-battle-rules.js';
+import {hintSettingsFor} from '../web/hint-rules.js';
 import {restoreSettings,settingChoice} from './settings.js';
 
 const COMMON_DEFAULTS = {historyMinutes:DEFAULT_HISTORY_MINUTES,...TURN_GRACE_DEFAULTS};
@@ -57,11 +58,15 @@ export function prepareRoom(s) {
     s[key] = restoreSettings(s[key],defaults,(name,value)=>settingChoice(choices,name,value) ||
       name === playerKey && ids.includes(value));
   }
+  if (s.hintSettings) s.hintSettings = hintSettingsFor(s.hintSettings,ids);
+  if (s.game !== HINT_GAME) delete s.hintSession;
   delete s.legacyRound;
 }
 function resetEmpty(s) {
   const settings = {...s.settings,nominatedParent:null,nominatedMode1Setter:null,nominatedSetter:null};
   Object.assign(s,initialRoom(),{settings,common:s.common,nominees:{}});
+  delete s.hintSession;
+  if (s.hintSettings) s.hintSettings = hintSettingsFor(s.hintSettings,[]);
   if (s.battleSettings) s.battleSettings.bossId = null;
   delete s.battleTeams;
   delete s.jobBattleTeams;
@@ -191,6 +196,7 @@ function reconcileNominees(s) {
 export function reconcilePlayerSettings(s, {orderChanged = false, adjustParent = false} = {}) {
   reconcileNominees(s);
   reconcileBattleRoster(s);
+  if (s.hintSettings) s.hintSettings = hintSettingsFor(s.hintSettings,playerIds(s));
   if (adjustParent) {
     const ids = playerIds(s);
     const settings = s.settings;
@@ -213,6 +219,11 @@ function removeMember(s,p) {
     s.players = members(s);
   }
   if (s.fourSettings) delete s.fourSettings.starter;
+  if (s.game === HINT_GAME && playing(s) && s.round.ids.includes(p.id) && !s.round.departed.includes(p.id)) {
+    s.round.departed.push(p.id);
+    s.round.version++;
+    delete p.wolfRecovery;
+  }
   p.left = true;
   if (s.game !== WEREWOLF || !p.wolfRecovery) p.token = null;
   // Keep a departed match participant available for same-name recovery and the final roster.
@@ -229,7 +240,7 @@ export function reconcile(s, now) {
     return;
   }
   if (!members(s).some(p => p.id === s.host)) s.host = connected(s,now)[0]?.id ?? null;
-  if (s.round?.phase === 'topic' && !s.round.candidate) s.round.candidate = randomTopic();
+  if (s.game === TIER && s.round?.phase === 'topic' && !s.round.candidate) s.round.candidate = randomTopic();
   reconcilePlayerSettings(s);
 }
 
@@ -243,8 +254,10 @@ export function join(s, name, now, token, avatarId) {
     p.seen = Math.max(p.seen,now);
     return p;
   }
-  const protectedSeat = s.game===WEREWOLF && s.round?.ids.includes(id) && p?.wolfRecovery;
-  requireGame(!protectedSeat || token===p.wolfRecovery || Boolean(p.token && token===p.token),'この名前は人狼ゲームに参加中です。元のブラウザーから再接続してください。',403,'protectedSeat');
+  const protectedSeat = (s.game === WEREWOLF || s.game === HINT_GAME && playing(s)) && s.round?.ids.includes(id) && p?.wolfRecovery;
+  requireGame(!protectedSeat || token===p.wolfRecovery || Boolean(p.token && token===p.token),
+    (s.game === WEREWOLF ? 'この名前は人狼ゲームに参加中です。' : 'この名前は対戦に参加中です。')+
+      '元のブラウザーから再接続してください。',403,'protectedSeat');
   const present = members(s);
   if (!p || p.left) {
     requireGame(present.length < ROOM_MAX, '満員です。同じ名前での復帰は可能です。', 409, 'full');
@@ -259,7 +272,7 @@ export function join(s, name, now, token, avatarId) {
       s.players.push(p);
     } else {
       p.color = color;
-      p.participation = playing(s) && !s.round.ids.includes(id) ? 'entrant' : 'player';
+      p.participation = playing(s) && (!s.round.ids.includes(id) || s.game === HINT_GAME && s.round.departed.includes(id)) ? 'entrant' : 'player';
     }
   }
   p.avatarId = resolveAvatarId(avatarId ?? p.avatarId,p.color);

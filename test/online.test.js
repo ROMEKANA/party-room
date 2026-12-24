@@ -6,7 +6,7 @@ import worker from '../dist/server/index.js';
 import {releaseEntries} from '../web/release-data.js';
 import {VERSION} from '../web/version.js';
 import {PLAYER_AVATARS} from '../web/player-profile.js';
-import {BATTLE,JOB_BATTLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,GAMES,GAME_IDS} from '../web/games.js';
+import {BATTLE,JOB_BATTLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,HINT_GAME,GAMES,GAME_IDS} from '../web/games.js';
 import {TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
 import {api} from '../server/api.js';
 import {shuffle} from '../server/draw.js';
@@ -1371,7 +1371,7 @@ test('update information keeps every past release and filters shared changes by 
   const avatarRelease = '5.1.0';
   const retainedTierReleases = all.filter(entry=>entry.version==='2.0.2' || /^([01]\.|2\.0\.[01]$)/.test(entry.version));
   const byVersion = Object.fromEntries(all.map(entry=>[entry.version,entry]));
-  assert.deepEqual(tier.map(entry=>entry.version),[VERSION,soundsRelease,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
+  assert.deepEqual(tier.map(entry=>entry.version),['10.1.0',soundsRelease,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
   assert.deepEqual(circle.map(entry=>entry.version),[soundsRelease,avatarRelease,'2.0.2','2.0.0']);
   assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),[soundsRelease,'6.1.1','6.1.0',avatarRelease,'3.0.0']);
   assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.0','6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
@@ -1381,12 +1381,14 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.2','8.0.0']);
   assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.2','9.1.1','9.0.0']);
   assert.deepEqual(all.slice(0,20).map(entry=>entry.version),
-    [VERSION,'10.0.0',soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0','2.0.3']);
+    [VERSION,'10.1.0','10.0.0',soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0']);
   assert.deepEqual(releaseEntries(BLACK_WHITE_WAR).map(entry=>entry.version),['10.0.0']);
-  assert.equal(all[0].title,'観戦者とプレイヤー管理を刷新');
-  assert.equal(all[1].title,'「白黒戦争」を追加');
-  assert.equal(all[2].title,'全ゲームに効果音を追加');
-  assert.deepEqual(all[2].changes,[{description:'全ゲームに効果音を追加しました。',gameIds:GAME_IDS.filter(id=>id !== BLACK_WHITE_WAR)}]);
+  assert.deepEqual(releaseEntries(HINT_GAME).map(entry=>entry.version),[VERSION]);
+  assert.equal(all[0].title,'「ヒントかぶっちゃだめよ」を追加');
+  assert.equal(all[1].title,'観戦者とプレイヤー管理を刷新');
+  assert.equal(all[2].title,'「白黒戦争」を追加');
+  assert.equal(byVersion[soundsRelease].title,'全ゲームに効果音を追加');
+  assert.deepEqual(byVersion[soundsRelease].changes,[{description:'全ゲームに効果音を追加しました。',gameIds:GAME_IDS.filter(id=>![BLACK_WHITE_WAR,HINT_GAME].includes(id))}]);
   assert.equal(byVersion['9.1.2'].title,'神経衰弱の終了画面と共通画面を改善');
   assert.deepEqual(byVersion['9.1.2'].changes.map(change=>change.gameIds),[[MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE],[],[]]);
   assert.equal(byVersion['9.1.1'].title,'「真・バトル神経衰弱」に効果音を追加');
@@ -1397,7 +1399,7 @@ test('update information keeps every past release and filters shared changes by 
   assert.ok(byVersion['9.0.1'].changes.every(change=>change.gameIds.length===0));
   assert.equal(byVersion['9.0.0'].title,'「真・バトル神経衰弱」を追加');
   assert.equal(byVersion['8.0.0'].title,'「バトル神経衰弱」を追加');
-  assert.equal(byVersion[VERSION,'7.0.0'].title,'「人狼ゲーム」を追加');
+  assert.equal(byVersion['7.0.0'].title,'「人狼ゲーム」を追加');
   assert.equal(byVersion['6.1.1'].title,'時間制限システムの共通化');
   assert.equal(byVersion['6.1.1'].changes.length,3);
   assert.equal(byVersion['6.1.0'].title,'「名前の知らないあのゲーム」シリーズのバランスを調整');
@@ -2844,4 +2846,258 @@ test('a swap adjusts Tier nominations and a spectator host can start the frozen 
   assert.equal(start.state.host,'A');
   assert.equal((await host.send('end')).status,200);
   assert.deepEqual(watchers(await host.state()),['A','D']);
+});
+
+async function selectHints(h,names = ['アキ','ミナ','カイ']) {
+  const players = await Promise.all(names.map(name=>h.join(name)));
+  const room = await players[0].state();
+  const host = players.find(player=>player.name === room.host);
+  assert.equal((await host.send('browse',{choice:HINT_GAME})).status,200);
+  assert.equal((await host.send('choose',{choice:HINT_GAME})).status,200);
+  const order = (await host.state()).players.map(p=>players.find(player=>player.name === p.id));
+  return {host,order};
+}
+
+test('hint game isolates private fields by authenticated seat and commits exactly one synchronized round',async()=>{
+  const h = harness();
+  const {host,order:[answerer,setter,writer,watcher]} = await selectHints(h,['アキ','ミナ','カイ','ソラ']);
+  assert.deepEqual((await host.state()).hintSettings,{seconds:60,answerer:null,setter:null});
+  assert.equal((await host.send('participation',{player:watcher.name,spectating:true})).status,200);
+  assert.equal((await host.send('start')).status,200);
+  const late = await h.join('ノノ');
+  const round = async player=>(await player.state()).round;
+  const view = await round(setter);
+  const initial = view.candidate;
+  assert.ok(initial);
+  for (const player of [answerer,writer,watcher,late]) assert.equal(Object.hasOwn(await round(player),'candidate'),false);
+  assert.equal((await writer.send('hintReroll')).status,403);
+  assert.equal((await h.join(setter.name)).code,'protectedSeat');
+  const replacementSession = await h.join(setter.name,'cat',setter.token);
+  assert.equal((await setter.get()).status,401);
+  assert.equal((await round(replacementSession)).candidate,initial);
+  assert.equal((await replacementSession.send('hintReroll')).status,200);
+  assert.notEqual((await round(replacementSession)).candidate,initial);
+  assert.equal((await replacementSession.send('hintTopic',{source:'custom',text:' \n '})).status,400);
+  assert.equal((await replacementSession.send('hintTopic',{source:'custom',text:' 青い惑星 '})).status,200);
+  h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  const write = await round(writer);
+  assert.equal(write.topic,'青い惑星');
+  for (const person of [answerer,watcher,late]) assert.equal(Object.hasOwn(await round(person),'topic'),false);
+  assert.equal((await writer.send('hintSubmit',{turn:1,text:'  '})).status,400);
+  assert.equal((await writer.send('hintSubmit',{turn:1,text:'空白',automatic:true})).status,409);
+  assert.equal((await answerer.send('hintSubmit',{turn:1,text:'閲覧'})).status,403);
+  assert.equal((await writer.send('hintSubmit',{turn:1,text:'内緒のヒント'})).status,200);
+  assert.equal((await writer.send('hintSubmit',{turn:1,text:'上書き'})).status,409);
+  assert.equal((await round(writer)).ownHint,'内緒のヒント');
+  assert.ok((await round(watcher)).done.includes(writer.name));
+  for (const person of [answerer,replacementSession,watcher,late]) {
+    assert.ok(!JSON.stringify(await round(person)).includes('内緒のヒント'));
+  }
+  assert.equal((await replacementSession.send('hintSubmit',{turn:1,text:'地球'})).state.round.phase,'review');
+  for (const person of [answerer,watcher,late]) {
+    const current = await round(person);
+    assert.equal(Object.hasOwn(current,'hints'),false);
+    assert.equal(Object.hasOwn(current,'done'),false);
+  }
+  assert.deepEqual((await round(writer)).hints.map(hint=>hint.id),[setter.name,writer.name]);
+  assert.equal((await writer.send('hintToggle',{player:writer.name,enabled:false})).status,403);
+  assert.equal((await replacementSession.send('hintToggle',{player:writer.name,enabled:false})).status,200);
+  assert.equal((await round(writer)).hints[1].enabled,false);
+  assert.equal((await replacementSession.send('hintToggle',{player:setter.name,enabled:false})).state.round.phase,'review');
+  assert.equal((await replacementSession.send('hintToggle',{player:setter.name,enabled:true})).status,200);
+  assert.equal((await replacementSession.send('hintReview')).state.round.phase,'answer');
+  assert.equal((await replacementSession.send('hintToggle',{player:writer.name,enabled:true})).status,403);
+  for (const person of [answerer,watcher,late]) {
+    const current = await round(person);
+    assert.equal(Object.hasOwn(current,'topic'),false);
+    assert.deepEqual(current.hints,[{id:setter.name,text:'地球',enabled:true},{id:writer.name,text:'',enabled:false}]);
+  }
+  assert.equal((await writer.send('hintAnswer',{text:'地球'})).status,403);
+  assert.equal((await answerer.send('hintAnswer',{text:' 地球 '})).status,200);
+  assert.equal((await answerer.send('hintAnswer',{text:'上書き'})).status,403);
+  assert.equal((await round(watcher)).answer,'地球');
+  assert.equal((await writer.send('hintJudge',{correct:true})).status,403);
+  const base = await round(replacementSession);
+  const judges = await Promise.all([
+    replacementSession.send('hintJudge',{correct:true},base),
+    replacementSession.send('hintJudge',{correct:true},base),
+  ]);
+  assert.equal(judges.filter(entry=>entry.status===200).length,1);
+  const finished = await watcher.state();
+  assert.deepEqual(finished.hintScore,{correct:1,total:1});
+  assert.equal(finished.round.hints[1].text,'内緒のヒント');
+  assert.equal(finished.round.topic,'青い惑星');
+  assert.equal((await watcher.send('start')).status,409);
+  const list = (await watcher.history()).record;
+  assert.equal(list.length,1);
+  const history = (await watcher.history(list[0].id)).record;
+  assert.equal(history.originalSetter,setter.name);
+  assert.equal(history.answerer,answerer.name);
+  assert.equal(history.answer,'地球');
+  assert.equal(history.hints[1].text,'内緒のヒント');
+  assert.equal(history.roster.length,3);
+  assert.equal(Object.hasOwn(history,'hintScore'),false);
+  assert.equal(finished.players.find(p=>p.id===late.name).participation,'player');
+});
+
+test('hint deadline accepts one automatic packet in grace, preserves duplicates and falls back to blanks',async()=>{
+  const h = harness();
+  const {host,order:[,setter,writer,sleeper]} = await selectHints(h,['アキ','ミナ','カイ','ソラ']);
+  assert.equal((await host.send('settings',{settings:{seconds:1}})).status,200);
+  assert.equal((await host.send('start')).status,200);
+  assert.equal((await setter.send('hintTopic',{source:'random'})).status,200);
+  h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  assert.equal((await setter.send('hintSubmit',{turn:1,text:'同じ'})).status,200);
+  h.advance(1000);
+  assert.equal((await writer.state()).round.phase,'closing');
+  assert.equal((await writer.send('hintSubmit',{turn:1,text:'同じ',automatic:true})).status,200);
+  assert.equal((await writer.send('hintSubmit',{turn:1,text:'上書き',automatic:true})).status,409);
+  h.advance(TURN_GRACE_DEFAULTS.graceMs);
+  const review = (await setter.state()).round;
+  assert.equal(review.phase,'review');
+  assert.deepEqual(review.hints.map(hint=>[hint.text,hint.enabled]),[['同じ',true],['同じ',true],['',false]]);
+  assert.equal((await sleeper.send('hintSubmit',{turn:1,text:'遅延',automatic:true})).status,409);
+  assert.equal((await setter.send('hintToggle',{player:sleeper.name,enabled:true})).status,400);
+  assert.equal((await setter.send('hintToggle',{player:setter.name,enabled:false})).status,200);
+  assert.equal((await setter.send('hintToggle',{player:writer.name,enabled:false})).status,200);
+  assert.equal((await setter.state()).round.phase,'review');
+  const result = await setter.send('hintReview');
+  assert.deepEqual(result.state.round.outcome,{correct:false,reason:'noHints'});
+  assert.deepEqual(result.state.hintScore,{correct:0,total:1});
+});
+
+test('hint series rotates and consumes role overrides, avoids used topics, and resets on lobby return',async()=>{
+  const h = harness();
+  const {host,order} = await selectHints(h,['アキ','ミナ','カイ','ソラ']);
+  const [first,second,third,fourth] = order;
+  assert.equal((await host.send('settings',{settings:{setter:second.name}})).status,400);
+  assert.equal((await host.send('settings',{settings:{answerer:third.name,setter:third.name}})).status,400);
+  assert.equal((await host.send('settings',{settings:{answerer:third.name,setter:first.name,seconds:null}})).status,200);
+  const firstRound = (await host.send('start')).state;
+  assert.deepEqual(firstRound.roundPlayers.map(p=>p.id),[third.name,first.name,second.name,fourth.name]);
+  assert.deepEqual(firstRound.hintSettings,{seconds:null,answerer:null,setter:null});
+  const draw = (await first.state()).round.candidate;
+  assert.equal((await first.send('hintTopic',{source:'random'})).status,200);
+  h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  for (const player of [first,second,fourth]) {
+    assert.equal((await player.send('hintSubmit',{turn:1,text:'連想'})).status,200);
+  }
+  assert.equal((await first.send('hintReview')).status,200);
+  assert.equal((await third.send('hintPass')).status,200);
+  assert.equal((await host.send('backSettings')).status,200);
+  assert.equal((await host.state()).hintScore.total,1);
+  assert.equal((await host.send('swapPlayers',{player:first.name,other:fourth.name})).status,200);
+  const next = (await host.send('start')).state;
+  assert.equal(next.round.answerer,fourth.name);
+  assert.equal(next.round.topicSetter,second.name);
+  assert.notEqual((await second.state()).round.candidate,draw);
+  assert.equal((await host.send('lobby')).status,200);
+  assert.equal(Object.hasOwn(h.raw(),'hintSession'),false);
+  assert.equal((await host.history()).record.length,1);
+  assert.equal((await host.send('choose',{choice:HINT_GAME})).status,200);
+  assert.deepEqual((await host.state()).hintScore,{correct:0,total:0});
+  assert.equal((await host.state()).hintSettings.seconds,null);
+});
+
+test('hint game delegates judging after a departure, removes departed secrets, and preserves accepted submissions',async()=>{
+  const h = harness();
+  const {host,order:[answerer,setter,delegate,writer]} = await selectHints(h,['アキ','ミナ','カイ','ソラ']);
+  assert.equal((await host.send('settings',{settings:{seconds:null}})).status,200);
+  assert.equal((await host.send('start')).status,200);
+  assert.equal((await setter.send('hintTopic',{source:'custom',text:'砂浜'})).status,200);
+  h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  assert.equal((await setter.send('hintSubmit',{turn:1,text:'貝'})).status,200);
+  assert.equal((await host.send('kick',{player:setter.name})).status,200);
+  const returned = await h.join(setter.name);
+  const returnedState = await returned.state();
+  assert.ok(returnedState.players.find(p=>p.id===setter.name).spectator);
+  assert.equal(returnedState.round.participant,false);
+  assert.equal(Object.hasOwn(returnedState.round,'topic'),false);
+  assert.equal(returnedState.round.topicSetter,delegate.name);
+  assert.equal((await delegate.send('hintSubmit',{turn:1,text:'砂'})).status,200);
+  const reconnected = await h.join(delegate.name,'cat',delegate.token);
+  assert.equal((await reconnected.state()).round.ownHint,'砂');
+  assert.equal((await writer.send('hintSubmit',{turn:1,text:'夏'})).status,200);
+  assert.equal((await returned.send('hintReview')).status,403);
+  const reveal = await reconnected.send('hintReview');
+  assert.equal(reveal.state.round.hints[0].text,'貝');
+  assert.equal((await answerer.send('hintAnswer',{text:'海辺'})).status,200);
+  assert.equal((await reconnected.send('hintJudge',{correct:true})).status,200);
+  const result = await writer.state();
+  const history = (await writer.history(result.round.id)).record;
+  assert.equal(history.originalSetter,setter.name);
+  assert.equal(history.substitute,delegate.name);
+  assert.deepEqual(result.hintScore,{correct:1,total:1});
+});
+
+test('hint game handles waiting for offline deputies, formal exits, and unfinished matches',async()=>{
+  const h = harness();
+  const {host,order:[answerer,setter,third,fourth]} = await selectHints(h,['アキ','ミナ','カイ','ソラ']);
+  assert.equal((await host.send('settings',{settings:{seconds:null}})).status,200);
+  assert.equal((await host.send('start')).status,200);
+  h.advance(16_000);
+  assert.equal((await setter.send('leave')).status,200);
+  assert.equal((await answerer.state()).round.topicSetter,setter.name);
+  assert.equal((await fourth.state()).round.topicSetter,fourth.name);
+  assert.equal((await fourth.send('hintTopic',{source:'random'})).status,200);
+  h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  assert.equal((await third.send('leave')).status,200);
+  const ended = await fourth.state();
+  assert.equal(ended.round,null);
+  assert.equal(ended.hintInterrupted,true);
+  assert.deepEqual(ended.hintScore,{correct:0,total:0});
+  assert.equal((await fourth.history()).record.length,0);
+  const thirdAgain = await h.join(third.name);
+  assert.equal((await host.send('settings',{settings:{answerer:answerer.name}})).status,200);
+  assert.equal((await host.send('start')).status,200);
+  assert.equal((await answerer.send('leave')).status,200);
+  const failed = await thirdAgain.state();
+  assert.deepEqual(failed.round.outcome,{correct:false,reason:'answererLeft'});
+  assert.equal(failed.round.topic,null);
+  assert.deepEqual(failed.hintScore,{correct:0,total:1});
+  assert.equal((await thirdAgain.history()).record.length,1);
+});
+
+test('hint game accepts ten players, rejects duplicate role operations, and hides the game for cached clients',async()=>{
+  const h = harness();
+  const {host,order} = await selectHints(h,Array.from({length:10},(_,i)=>'参加'+(i+1)));
+  const [,setter,...others] = order;
+  const cached = {'X-App-Version':'10.1.0'};
+  const previous = await h.req('state',null,host.token,cached);
+  assert.equal(previous.state.game,null);
+  assert.equal(previous.version,VERSION);
+  assert.equal((await host.send('start')).status,200);
+  assert.equal((await setter.send('hintTopic',{source:'random'})).status,200);
+  h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  const sameView = (await setter.state()).round;
+  const results = await Promise.all([setter,...others].map(player=>player.send('hintSubmit',{turn:1,text:'手がかり'},sameView)));
+  assert.ok(results.every(result=>result.status===200));
+  const compare = (await setter.state()).round;
+  assert.equal(compare.phase,'review');
+  assert.equal(compare.hints.length,9);
+  assert.ok(compare.hints.every(hint=>hint.enabled));
+  assert.equal((await setter.send('hintTopic',{source:'random'},sameView)).status,409);
+});
+
+test('hint game needs three playing seats and completes unlimited writing after a hint writer formally exits',async()=>{
+  const h = harness();
+  const {host,order:[answerer,setter,third,fourth]} = await selectHints(h,['アキ','ミナ','カイ','ソラ']);
+  for (const player of [third,fourth]) {
+    assert.equal((await host.send('participation',{player:player.name,spectating:true})).status,200);
+  }
+  assert.match((await host.send('start')).error,/3人以上/);
+  for (const player of [third,fourth]) {
+    assert.equal((await host.send('participation',{player:player.name,spectating:false})).status,200);
+  }
+  assert.equal((await host.send('settings',{settings:{seconds:null}})).status,200);
+  assert.equal((await host.send('start')).status,200);
+  assert.equal((await setter.send('hintTopic',{source:'random'})).status,200);
+  h.advance(TURN_GRACE_DEFAULTS.readyMs);
+  assert.equal((await setter.send('hintSubmit',{turn:1,text:'１'})).status,200);
+  assert.equal((await third.send('hintSubmit',{turn:1,text:'２'})).status,200);
+  assert.equal((await answerer.state()).round.phase,'select');
+  assert.equal((await fourth.send('leave')).status,200);
+  const compared = (await setter.state()).round;
+  assert.equal(compared.phase,'review');
+  assert.deepEqual(compared.hints.at(-1),{id:fourth.name,text:'',enabled:false});
 });

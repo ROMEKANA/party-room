@@ -1,7 +1,7 @@
 import {GameError,initialRoom,playing,prepareRoom,promoteEntrants,reconcilePlayerSettings} from './room.js';
 import {deleteExpired,historyMs,snapshot,resetHistory} from './history.js';
 
-import {WEREWOLF} from '../web/games.js';
+import {HINT_GAME,WEREWOLF} from '../web/games.js';
 import {applyWolfPoints} from './werewolf.js';
 
 export async function update(db, change, now) {
@@ -35,6 +35,10 @@ export async function update(db, change, now) {
       wasPlaying && !playing(state);
     if (finished) {
       state.historyVersion = state.round.id;
+      if (state.game === HINT_GAME) {
+        state.hintSession.total++;
+        if (state.round.outcome.correct) state.hintSession.correct++;
+      }
       if (state.game===WEREWOLF) {
         state.wolfTotals ??= {};
         applyWolfPoints(state.round,state.wolfTotals);

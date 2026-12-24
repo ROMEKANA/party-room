@@ -1,4 +1,4 @@
-import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR} from './games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME} from './games.js';
 import {VERSION} from './version.js';
 
 const legacyReleases = [
@@ -82,7 +82,10 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'観戦者とプレイヤー管理を刷新',changes:[
+  {version:VERSION,title:'「ヒントかぶっちゃだめよ」を追加',changes:[
+    {description:'3〜10人の協力ゲームです。重複やルール違反のヒントを除き、残ったヒントからお題を当てます。連続プレイの正答率と1問ごとの履歴を確認できます。',gameIds:[HINT_GAME]},
+  ]},
+  {version:'10.1.0',title:'観戦者とプレイヤー管理を刷新',changes:[
     {description:'ホストは上部のアイコンから観戦者指定、順番の入れ替え、ホスト譲渡、キックができます。',gameIds:[]},
     {description:'対戦中に入室した人は試合終了後にプレイヤーになります。指定した観戦者は解除まで観戦を続けます。',gameIds:[]},
     {description:'全員一致モードの結果では、Tier表の上にある名前欄と左右ボタンで表示を切り替えられます。',gameIds:[TIER]},

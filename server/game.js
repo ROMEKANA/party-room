@@ -7,9 +7,10 @@ import {mode23} from './mode23.js';
 import {act as circleAction,startCircle} from './circle.js';
 import {shuffle} from './draw.js';
 import {hasParent,startProblem} from '../web/config.js';
-import {JOB_BATTLE,isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,NUMBER_CLASH,TIER,WEREWOLF,GAMES,HISTORY_MINUTES,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from '../web/games.js';
+import {JOB_BATTLE,isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,HINT_GAME,NUMBER_CLASH,TIER,WEREWOLF,GAMES,HISTORY_MINUTES,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from '../web/games.js';
 import {battleSettings,battleStartProblem,startBattle,submitBattleMove,selectBattleJob} from './battle.js';
 import {startWar,submitWarCard,updateWarSettings} from './black-white-war.js';
+import {actHint,HINT_OPERATIONS,startHint,updateHintSettings} from './hint-game.js';
 import {WAR_DEFAULTS} from '../web/black-white-war-rules.js';
 import {numberSettings,startNumberClash,submitNumberCard} from './number-clash.js';
 import {NUMBER_DEFAULTS} from '../web/number-clash-rules.js';
@@ -42,6 +43,7 @@ export function currentStartProblem(s,now) {
 }
 
 function changeScreen(s,game) {
+  if (game !== HINT_GAME) delete s.hintSession;
   for (const p of s.players) delete p.wolfRecovery;
   s.game = game;
   s.scope = crypto.randomUUID();
@@ -157,6 +159,10 @@ export function action(s, p, a, now) {
     actWerewolf(r,p.id,a,now,host);
     return;
   }
+  if (s.game === HINT_GAME && HINT_OPERATIONS.includes(a.type)) {
+    actHint(s,p.id,a,now);
+    return;
+  }
   requireGame((r?.id ?? null) === a.round && (r?.version ?? 0) === a.version,
     'ゲームが進みました。最新の画面で操作してください。',409,'stale');
   if (a.type === 'lobby' || a.type === 'backSettings' || a.type === 'end') {
@@ -164,12 +170,14 @@ export function action(s, p, a, now) {
       (a.type !== 'backSettings' || !playing(s)), '画面を移動できるのはホストです。');
     changeScreen(s,a.type === 'lobby' ? null : s.game);
   } else if (a.type === 'settings') {
-    requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === BLACK_WHITE_WAR || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) && !playing(s),
+    requireGame(host && (s.game === TIER || isBattle(s.game) || s.game === NUMBER_CLASH || s.game === BLACK_WHITE_WAR || s.game === HINT_GAME || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) && !playing(s),
       '設定変更は開始前か結果画面のホストのみです。');
     if (isBattle(s.game)) {
       s[battleStorage(s.game).settings] = battleSettings(battleRoster(s).settings,a.settings,gameMembers(s).map(p => p.id),s.game === JOB_BATTLE);
     } else if (s.game === NUMBER_CLASH) {
       s.numberSettings = numberSettings({...NUMBER_DEFAULTS,...s.numberSettings},a.settings);
+    } else if (s.game === HINT_GAME) {
+      s.hintSettings = updateHintSettings(s.hintSettings,a.settings,gameMembers(s).map(p=>p.id));
     } else if (s.game === BLACK_WHITE_WAR) {
       s.warSettings = updateWarSettings({...WAR_DEFAULTS,...s.warSettings},a.settings);
     } else if (s.game === WEREWOLF) {
@@ -200,7 +208,7 @@ export function action(s, p, a, now) {
     requireGame(host && s.game && !playing(s), '開始できるのは待機中か結果画面のホストです。');
     const issue = currentStartProblem(s,now);
     requireGame(!issue,issue);
-    const players = gameMembers(s);
+    let players = gameMembers(s);
     const ids = players.map(p => p.id);
     s.players = members(s);
     if (s.game === CIRCLE) s.round = startCircle(ids,s.host);
@@ -209,6 +217,8 @@ export function action(s, p, a, now) {
       s.round = startBattle(ids,settings,balanceTeams(ids,teams),now,s.game === JOB_BATTLE,s.common);
     } else if (s.game === NUMBER_CLASH) {
       s.round = startNumberClash(ids,{...NUMBER_DEFAULTS,...s.numberSettings},now,s.common);
+    } else if (s.game === HINT_GAME) {
+      players = startHint(s,players);
     } else if (s.game === BLACK_WHITE_WAR) {
       s.round = startWar(ids,{...WAR_DEFAULTS,...s.warSettings},now,s.common);
     } else if (s.game === WEREWOLF) {
@@ -230,7 +240,7 @@ export function action(s, p, a, now) {
     r.host = s.host;
     requireGame(['place','bid','pass','reveal','lose','next'].includes(a.type),'不明な操作です。',400);
     actCircle(r,p.id,a);
-  } else if (isBattle(s.game) || s.game === NUMBER_CLASH || s.game === BLACK_WHITE_WAR || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) {
+  } else if (isBattle(s.game) || s.game === NUMBER_CLASH || s.game === BLACK_WHITE_WAR || s.game === HINT_GAME || s.game === FOUR || s.game === WEREWOLF || isMemoryBattle(s.game)) {
     requireGame(false,'不明な操作です。',400);
   } else {
     requireGame(r && (r.ids.includes(p.id) || (host && a.type === 'next')), '次のラウンドをお待ちください。');
