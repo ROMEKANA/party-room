@@ -176,7 +176,7 @@ export function connect(onState,onError,onClose,onUpdate) {
       }
     },
     async send(type,fields = {},base = state?.round) {
-      const independentMove = ['battleMove','fourColumn','memoryCard','numberCard','warCard','hintSubmit'].includes(type);
+      const independentMove = ['battleMove','fourColumn','memoryCard','numberCard','warCard','hintSubmit','hintAnswer'].includes(type);
       if (!token || (!independentMove && pending) || (available() && !state?.playing && type !== 'leave')) return false;
       const g = generation, epoch = visibilityEpoch;
       if (!independentMove) pending = true;

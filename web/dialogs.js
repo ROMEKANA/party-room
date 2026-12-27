@@ -442,7 +442,10 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
       if (focused) input.focus({preventScroll:true});
     } else if (kind==='hintPass') {
       text('このラウンドの回答をパスしますか？');
-      actions(button('キャンセル',close),button('パスする',()=>done('hintPass'),'primary'));
+      actions(button('キャンセル',close),button('パスする',()=>{
+        if (active.data.canPass()) done('hintPass',{turn:active.data.turn});
+        else close();
+      },'primary'));
     } else if (kind==='settings' && s.game===HINT_GAME) {
       hintSettings(body,s,act);
       if (s.host===s.me) body.append(button('決定',close,'primary settings-done'));

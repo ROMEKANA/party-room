@@ -14,7 +14,7 @@ import {lobby} from './party.js';
 import {circlePlay,circleSettings} from './circle.js';
 import {battlePlayerMark,battleSettings,battleUI} from './battle.js';
 import {blackWhiteWarUI,warResult,warSettings} from './black-white-war.js';
-import {hintPlayer,hintSettings,hintUI} from './hint-game.js';
+import {hintPlayer,hintScore,hintSettings,hintUI} from './hint-game.js';
 import {numberClashUI,numberSettings} from './number-clash.js';
 import {fourPlayer,fourResult,fourSettings,fourUI} from './four.js';
 import {dialogs,tierSettings} from './dialogs.js';
@@ -249,13 +249,6 @@ function render() {
   if (!numberGame || !r) numberClash.reset();
   const hintGame = state?.game === HINT_GAME;
   if (!hintGame || !r) hint.reset();
-  const score = $('hint-score');
-  score.hidden = !hintGame;
-  if (hintGame) {
-    const {correct,total} = state.hintScore;
-    score.querySelector('strong').textContent = total ? Math.round(correct / total * 100)+'%' : '—';
-    score.querySelector('small').textContent = correct+'/'+total+'問正解';
-  }
   const warGame = state?.game === BLACK_WHITE_WAR;
   if (!warGame || !state?.playing) war.reset();
   const fourGame = state?.game === FOUR;
@@ -351,6 +344,7 @@ function render() {
           if (r) battle.render(root,s,send,sync.serverNow,panel.open);
           else battleSettings(root,s,send);
         } else if (hintGame) {
+          root.prepend(hintScore(s.hintScore));
           hintSettings(root,s,send);
         } else if (warGame) {
           if (r) warResult(root,r);

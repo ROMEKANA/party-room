@@ -1,5 +1,5 @@
 import {rightNeighbor} from '../web/config.js';
-import {HINT_MAX_LENGTH,HINT_MIN_PLAYERS,HINT_SECONDS,HINT_TOPIC_MAX_LENGTH,hintSettingsFor,hintText} from '../web/hint-rules.js';
+import {HINT_MAX_LENGTH,HINT_MIN_PLAYERS,HINT_SECONDS,HINT_TOPIC_MAX_LENGTH,hintAnswerSeconds,hintSettingsFor,hintText} from '../web/hint-rules.js';
 import {HINT_TOPICS} from './hint-topics.js';
 import {isOnline,moveRolesFirst,requireGame} from './room.js';
 import {acceptsTimedMove,advanceTimedSelection,beginTimedTurn,recordTimedMove,turnGrace} from './timed-turn.js';
@@ -14,7 +14,7 @@ const topicKeys = new Set(HINT_TOPICS.map(topicKey));
 export function updateHintSettings(saved,patch,ids) {
   requireGame(patch && typeof patch === 'object' && !Array.isArray(patch),'設定が無効です。',400);
   for (const [key,value] of Object.entries(patch)) {
-    const valid = key === 'seconds' ? HINT_SECONDS.includes(value) :
+    const valid = ['seconds','answerSeconds'].includes(key) ? HINT_SECONDS.includes(value) :
       ['answerer','setter'].includes(key) && (value === null || ids.includes(value));
     requireGame(valid,'設定値が範囲外です。',400);
   }
@@ -52,7 +52,7 @@ export function startHint(s,players) {
   const session = s.hintSession ??= {correct:0,total:0,usedTopics:[]};
   delete session.interrupted;
   const ids = players.map(p=>p.id);
-  const {seconds,answerer:chosenAnswerer,setter:chosenSetter} = hintSettingsFor(s.hintSettings,ids);
+  const {seconds,answerSeconds,answerer:chosenAnswerer,setter:chosenSetter} = hintSettingsFor(s.hintSettings,ids);
   const answerer = chosenAnswerer ?? rotate(ids,session.previous);
   const setter = chosenSetter ?? rightNeighbor(ids,answerer);
   if (chosenAnswerer && chosenSetter) {
@@ -62,11 +62,11 @@ export function startHint(s,players) {
   }
   const order = players.map(p=>p.id);
   session.previous = {answerer,ids:order};
-  s.hintSettings = {seconds,answerer:null,setter:null};
+  s.hintSettings = {seconds,answerSeconds,answerer:null,setter:null};
   s.round = {
     id:crypto.randomUUID(),version:0,phase:'topic',ids:order,answerer,setter,judge:setter,
     candidate:drawTopic(session),topic:null,answer:null,moves:{},excluded:[],departed:[],
-    turn:0,settings:{seconds},timing:turnGrace(s.common),
+    turn:0,settings:{seconds,answerSeconds},timing:turnGrace(s.common),
   };
   // Keep the original seat credential across token rotations during reconnects.
   for (const player of players) player.wolfRecovery = player.token;
@@ -85,6 +85,15 @@ function hintCards(round,{mask = false} = {}) {
     const enabled = Boolean(text && !round.excluded.includes(id));
     return {id,text:mask && !enabled ? '' : text,enabled};
   });
+}
+
+function startAnswerClock(round,now) {
+  const clock = {
+    turn:round.turn,version:0,timing:round.timing,
+    settings:{seconds:hintAnswerSeconds(round.settings)},
+  };
+  beginTimedTurn(clock,now);
+  round.answerClock = clock;
 }
 
 export function advanceHint(s,now) {
@@ -113,6 +122,12 @@ export function advanceHint(s,now) {
       round.version++;
     }
   }
+  if (round.phase === 'answer') {
+    // A saved round from before the answer timer may already be in this phase.
+    if (!round.answerClock) startAnswerClock(round,now);
+    if (advanceTimedSelection(round.answerClock,now,()=>false)) endHint(round,false,'answerTimeout');
+    return;
+  }
   if (!writingHints(round)) return;
   const ids = writers(round);
   for (const id of round.departed) {
@@ -135,7 +150,7 @@ export function actHint(s,id,action,now) {
   requireGame(r.ids.includes(id) && !r.departed.includes(id),'対戦中のプレイヤーのみ操作できます。',403,'forbidden');
   if (action.type === 'hintSubmit') {
     requireGame(id !== r.answerer,'回答者はヒントを記入できません。',403,'forbidden');
-    requireGame(acceptsTimedMove(r,action.turn,now),'ヒントの受付は終了しました。',409,'hintClosed');
+    requireGame(writingHints(r) && acceptsTimedMove(r,action.turn,now),'ヒントの受付は終了しました。',409,'hintClosed');
     requireGame(!submitted(r,id),'このヒントは確定済みです。',409,'hintClosed');
     const automatic = action.automatic === true;
     requireGame(!automatic || r.phase === 'closing','時間切れ後に自動確定できます。',409,'hintClosed');
@@ -143,6 +158,22 @@ export function actHint(s,id,action,now) {
     const blank = typeof action.text === 'string' && action.text.trim() === '';
     requireGame(text || automatic && blank,'ヒントを1〜20文字で入力してください。',400);
     recordTimedMove(r,id,1,()=>({text}));
+    return;
+  }
+  if (action.type === 'hintAnswer' || action.type === 'hintPass') {
+    requireGame(r.phase === 'answer' && id === r.answerer,'回答できるのは回答者です。',403,'forbidden');
+    const clock = r.answerClock;
+    requireGame(clock && acceptsTimedMove(clock,action.turn,now),'回答の受付時間外です。',409,'hintClosed');
+    requireGame(action.automatic !== true || action.type === 'hintAnswer' && clock.phase === 'closing',
+      '時間切れ後に回答を自動確定できます。',409,'hintClosed');
+    if (action.type === 'hintPass') endHint(r,false,'pass');
+    else {
+      const answer = hintText(action.text,HINT_TOPIC_MAX_LENGTH);
+      requireGame(answer,'回答を1〜60文字で入力してください。',400);
+      r.answer = answer;
+      r.phase = 'judge';
+      r.version++;
+    }
     return;
   }
   requireGame(r.version === action.version,'ゲームが進みました。最新の画面で操作してください。',409,'stale');
@@ -172,22 +203,13 @@ export function actHint(s,id,action,now) {
       r.version++;
     } else if (hintCards(r).some(hint=>hint.enabled)) {
       r.phase = 'answer';
+      startAnswerClock(r,now);
       r.version++;
     } else endHint(r,false,'noHints');
   } else if (action.type === 'hintJudge') {
     requireGame(r.phase === 'judge' && id === r.judge,'正誤を判定できるのはお題決定者です。',403,'forbidden');
     requireGame(typeof action.correct === 'boolean','正解か不正解を選んでください。',400);
     endHint(r,action.correct);
-  } else {
-    requireGame(r.phase === 'answer' && id === r.answerer,'回答できるのは回答者です。',403,'forbidden');
-    if (action.type === 'hintPass') endHint(r,false,'pass');
-    else {
-      const answer = hintText(action.text,HINT_TOPIC_MAX_LENGTH);
-      requireGame(answer,'回答を1〜60文字で入力してください。',400);
-      r.answer = answer;
-      r.phase = 'judge';
-      r.version++;
-    }
   }
 }
 
@@ -210,6 +232,10 @@ export function hintView(r,id) {
   else if (r.phase === 'answer' || r.phase === 'judge') {
     view.hints = hintCards(r,{mask:true});
     if (r.phase === 'judge') view.answer = r.answer;
+    else if (r.answerClock) {
+      const {turn,phase,startsAt,endsAt} = r.answerClock;
+      view.answerClock = {turn,phase,startsAt,endsAt};
+    }
   }
   return view;
 }

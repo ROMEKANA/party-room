@@ -82,7 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「ヒントかぶっちゃだめよ」を追加',changes:[
+  {version:VERSION,title:'「ヒントかぶっちゃだめよ」の回答時間を追加',changes:[
+    {description:'回答制限時間を追加しました。初期値は60秒で、制限なしも選べます。',gameIds:[HINT_GAME]},
+    {description:'全体正答率をゲーム画面上部に移しました。タイマーバーがあるときはその下に表示します。',gameIds:[HINT_GAME]},
+  ]},
+  {version:'11.0.0',title:'「ヒントかぶっちゃだめよ」を追加',changes:[
     {description:'3〜10人の協力ゲームです。重複やルール違反のヒントを除き、残ったヒントからお題を当てます。連続プレイの正答率と1問ごとの履歴を確認できます。',gameIds:[HINT_GAME]},
   ]},
   {version:'10.1.0',title:'観戦者とプレイヤー管理を刷新',changes:[

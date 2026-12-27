@@ -9,19 +9,31 @@ const writing = phase=>['prepare','select','closing'].includes(phase);
 const noAnswer = {
   noHints:'有効なヒントがありませんでした',
   pass:'パス',
+  answerTimeout:'時間切れ',
   answererLeft:'回答者が退出しました',
 };
 
+const timeOptions = HINT_SECONDS.map(value=>[value,value === null ? 'なし' : value+'秒']);
+const timeText = seconds=>seconds === null ? 'なし' : seconds+'秒';
+
+export function hintScore({correct,total}) {
+  const score = el('div','hint-score');
+  score.setAttribute('aria-label','全体正答率');
+  score.append(el('strong','',total ? Math.round(correct / total * 100)+'%' : '—'),
+    el('small','',correct+'/'+total+'問正解'));
+  return score;
+}
+
 export function hintSettings(root,state,send) {
   const players = state.players.filter(p=>p.participation === 'player').map(p=>p.id);
-  const {seconds,answerer,setter} = state.hintSettings;
+  const {seconds,answerSeconds,answerer,setter} = state.hintSettings;
   const automatic = rightNeighbor(players,answerer);
   const editable = state.me === state.host && !state.playing;
   const asOptions = (ids,label = '自動')=>[[null,label],...ids.map(id=>[id,id])];
   const section = el('section','setup-fields hint-settings');
   section.append(el('h2','setup-heading','基本設定'),
-    setting('ヒント記入制限時間','seconds',HINT_SECONDS.map(value=>[value,value === null ? 'なし' : value+'秒']),
-      seconds,editable,send),
+    setting('ヒント記入制限時間','seconds',timeOptions,seconds,editable,send),
+    setting('回答制限時間','answerSeconds',timeOptions,answerSeconds,editable,send),
     setting('次の回答者','answerer',asOptions(players),answerer,editable,send),
     setting('次のお題決定者','setter',asOptions(answerer ? players.filter(id=>id !== answerer) : [],
       automatic ? '自動（'+automatic+'）' : '自動'),setter,editable && Boolean(answerer),send));
@@ -68,7 +80,11 @@ export function hintEntry({label,max,caption = '確定',initial = '',onInput,onS
   };
   form.append(input,submit);
   update();
-  return {form,input,setOpen(open) {input.readOnly = !open; update();}};
+  return {
+    form,input,
+    settledText:()=>composing ? '' : hintText(input.value,max),
+    setOpen(open) {input.readOnly = !open; update();},
+  };
 }
 
 export function renderHintTopic(root,round,send,draft,onDraft) {
@@ -151,6 +167,23 @@ export function hintUI() {
       if (!automatic) submitHint(nodes,send,serverNow,true);
     });
   }
+  function submitAnswer(current,send,text,automatic) {
+    const r = round;
+    if (nodes !== current || r?.phase !== 'answer' || current.answerPending || !text) return;
+    current.answerPending = true;
+    current.entry.setOpen(false);
+    current.pass.disabled = true;
+    send('hintAnswer',{turn:r.answerClock.turn,text,automatic},r).then(accepted=>{
+      if (accepted || nodes !== current) return;
+      current.answerPending = false;
+      if (!automatic && current.deadlineText) {
+        submitAnswer(current,send,current.deadlineText,true);
+      } else if (current.timer.isOpen()) {
+        current.entry.setOpen(true);
+        current.pass.disabled = false;
+      }
+    });
+  }
   return {reset,render(root,state,send,serverNow,open,partyActions) {
     const r = state.round;
     const writer = r.participant && state.me !== r.answerer;
@@ -164,33 +197,47 @@ export function hintUI() {
       root.replaceChildren();
       const center = el('div','game-fill hint-center');
       const footer = el('div','game-footer hint-footer');
-      root.append(center,footer);
-      nodes = {center,footer};
-      if (phase === 'write') {
+      const score = el('div','hint-score-slot');
+      root.append(score,center,footer);
+      const current = nodes = {score,center,footer};
+      if (phase === 'write' || phase === 'answer') {
         const timerPlace = el('div','hint-timer');
         root.prepend(timerPlace);
-        if (writer && !hasHint) {
-          const current = nodes;
-          nodes.entry = hintEntry({label:'ヒントを1単語で入力',max:HINT_MAX_LENGTH,
+        if (phase === 'write' && writer && !hasHint) {
+          current.entry = hintEntry({label:'ヒントを1単語で入力',max:HINT_MAX_LENGTH,
             onSubmit:()=>submitHint(current,send,serverNow,false)});
-          footer.append(nodes.entry.form);
+          footer.append(current.entry.form);
+        } else if (phase === 'answer' && r.participant && !writer) {
+          const canPass = ()=>nodes === current && current.timer.isOpen() && !current.answerPending;
+          current.entry = hintEntry({label:'回答を入力',max:HINT_TOPIC_MAX_LENGTH,
+            canSubmit:canPass,onSubmit:text=>submitAnswer(current,send,text,false)});
+          current.pass = button('パス',()=>{
+            if (canPass()) open('hintPass',{turn:round.answerClock.turn,canPass});
+          });
+          footer.append(current.entry.form,current.pass);
         }
-        nodes.timer = timedTurnUI(timerPlace,{serverNow,onOpenChange:accepting=>{
-          if (nodes.entry) {
-            nodes.entry.setOpen(accepting && !pending.has(r.id));
-            if (!accepting) submitHint(nodes,send,serverNow,true);
+        current.timer = timedTurnUI(timerPlace,{serverNow,onOpenChange:accepting=>{
+          if (!current.entry) return;
+          if (phase === 'write') {
+            current.entry.setOpen(accepting && !pending.has(r.id));
+            if (!accepting) submitHint(current,send,serverNow,true);
+            return;
           }
+          const {endsAt} = round.answerClock;
+          if (!accepting && endsAt !== null && serverNow() >= endsAt && current.deadlineText === undefined) {
+            current.deadlineText = current.entry.settledText();
+            submitAnswer(current,send,current.deadlineText,true);
+          }
+          const enabled = accepting && !current.answerPending;
+          current.entry.setOpen(enabled);
+          current.pass.disabled = !enabled;
         }});
-      } else if (phase === 'answer' && r.participant && !writer) {
-        nodes.entry = hintEntry({label:'回答を入力',max:HINT_TOPIC_MAX_LENGTH,
-          canSubmit:()=>round?.phase === 'answer',
-          onSubmit:text=>send('hintAnswer',{text},round)});
-        const pass = button('パス',()=>open('hintPass'));
-        footer.append(nodes.entry.form,pass);
       }
     }
     round = r;
-    const {center,footer} = nodes;
+    const {score,center,footer} = nodes;
+    score.replaceChildren(hintScore(state.hintScore));
+    if (phase === 'answer' && r.answerClock) nodes.timer.update(r.answerClock,{title:'回答'});
     const headline = title=>el('h2','hint-stage-title',title);
     if (phase === 'topic') {
       center.replaceChildren(headline('お題を決める'),el('p','deck-message',
@@ -246,7 +293,10 @@ export const hintHistoryHandler = {
     const content = el('section','hint-history');
     resultHeading(content,record);
     content.append(hintGrid(record.hints,{result:true}),el('p','deck-message',
-      'ヒント記入制限時間：'+(record.settings.seconds === null ? 'なし' : record.settings.seconds+'秒')));
+      'ヒント記入制限時間：'+timeText(record.settings.seconds)));
+    if (Object.hasOwn(record.settings,'answerSeconds')) {
+      content.append(el('p','deck-message','回答制限時間：'+timeText(record.settings.answerSeconds)));
+    }
     body.append(content);
   },
 };
@@ -254,6 +304,7 @@ export const hintHistoryHandler = {
 export function hintRules(root) {
   const sections = [
     ['遊び方','お題決定者がお題を選び、回答者以外の全員が相談せずにヒントを1つずつ書きます。お題決定者がヒントを照合して除外し、回答者は残ったヒントから1回だけ答えます。全ヒントが無効の場合は不正解です。'],
+    ['回答制限時間','初期値は60秒です。設定で制限なしも選べます。時間切れ時は入力済みの有効な回答を自動で確定します。確定できなければ不正解です。'],
     ['基本ルール','ヒントは実在する1単語とし、お題そのものを直接示さないこと。'],
     ['① 重複するヒント（すべて除外）','2人以上が同じヒントを書いた場合、該当するヒントは1つも残さずすべて除外する。',
       ['完全に同じ単語','漢字・ひらがな・カタカナなどの表記違い','単数形・複数形・活用形などの違い',

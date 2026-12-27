@@ -29,7 +29,7 @@ function progressTurn(s,now) {
 // The immediately preceding release uses the same live match protocol.
 const MIN_PROTOCOL_VERSION = '9.1.2';
 const WAR_PROTOCOL_VERSION = '10.0.0';
-const HINT_PROTOCOL_VERSION = '11.0.0';
+const HINT_PROTOCOL_VERSION = '11.0.1';
 const hideGame = (s,clientVersion) => {
   const game = s.game ?? s.selectedGame;
   return game === BLACK_WHITE_WAR && newerVersion(WAR_PROTOCOL_VERSION,clientVersion) ||
