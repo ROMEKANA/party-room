@@ -82,7 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「ヒントかぶっちゃだめよ」の回答時間を追加',changes:[
+  {version:VERSION,title:'スマートフォンの文字入力を改善',changes:[
+    {description:'ソフトウェアキーボードを開くと、編集中の入力欄と確定ボタンがキーボードのすぐ上に移動します。',gameIds:[TIER,HINT_GAME]},
+    {description:'ホストはロビーのメニューの「入力テスト」から、1人で入力の動作を試せます。',gameIds:[]},
+  ]},
+  {version:'11.0.1',title:'「ヒントかぶっちゃだめよ」の回答時間を追加',changes:[
     {description:'回答制限時間を追加しました。初期値は60秒で、制限なしも選べます。',gameIds:[HINT_GAME]},
     {description:'全体正答率をゲーム画面上部に移しました。タイマーバーがあるときはその下に表示します。',gameIds:[HINT_GAME]},
   ]},

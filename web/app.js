@@ -7,6 +7,8 @@ import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
 import {placementProblem,remainingCards} from './placement.js';
 import {isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,HINT_GAME,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
 import {trackViewport} from './layout.js';
+import {trackComposition,trackTextInput} from './text-input.js';
+import {canOpenInputTest,showInputTest} from './input-check.js';
 import {VERSION} from './version.js';
 import {discardSounds,playSound,prepareSound,PUBLIC_SOUND,RESULT_SOUND,soundEnabled,setSoundEnabled} from './sound.js';
 import {actionSound,isCurrentAction,publicSound} from './game-sounds.js';
@@ -21,7 +23,8 @@ import {dialogs,tierSettings} from './dialogs.js';
 import {werewolfUI,wolfPlayer} from './werewolf.js';
 import {memoryBattleUI,memoryPlayer,memoryResult,memorySettings} from './memory-battle.js';
 
-let state = null, lastScreen = '', joining = false;
+let state = null, lastScreen = '', joining = false, inputTestScope;
+const textInput = trackTextInput();
 let resultRound, resultPlayer;
 const battle = battleUI();
 const numberClash = numberClashUI();
@@ -32,7 +35,7 @@ const memory = memoryBattleUI();
 const werewolf = werewolfUI();
 let roomRoster, swap;
 let ownBoardRound, ownCardsHidden = false;
-const panel = dialogs(()=>state,send,(id,game)=>sync.history(id,game),beginSwap);
+const panel = dialogs(()=>state,send,(id,game)=>sync.history(id,game),beginSwap,openInputTest);
 const sync = connect((next,previous,fresh) => {
   if (next.scope !== previous?.scope || next.game !== previous?.game || next.me !== previous?.me) discardSounds();
   state = next;
@@ -45,7 +48,11 @@ const sync = connect((next,previous,fresh) => {
     if (cue) playSound(cue,false,['finish','draw','specialWin'].includes(cue) ? RESULT_SOUND : PUBLIC_SOUND);
   }
 }, (message,network) => {
-  if (network) discardSounds();
+  if (network) {
+    discardSounds();
+    if ($('notice').dataset.connection !== 'true') textInput.end();
+    if (inputTestScope) closeInputTest();
+  }
   if (network || !panel.error(message)) notice(message,network);
 }, message => {
   discardSounds();
@@ -91,10 +98,11 @@ function notice(message,network = false) {
   $('notice').hidden = !message;
 }
 $('name').value = storedName();
+const nameComposition = trackComposition($('name'));
 const picker = avatarPicker($('avatar-picker'),storedAvatarId());
 $('join').onsubmit = async event => {
   event.preventDefault();
-  if (joining) return;
+  if (joining || nameComposition.blocksSubmit()) return;
   const name = normalizePlayerName($('name').value);
   // The server checks whether a legacy name belongs to a current room or match member.
   if (!validPlayerName(name,true)) {
@@ -119,7 +127,7 @@ for (const id of ['brand-version','release-history']) {
   $(id).onclick = event=>panel.open('releaseHistory',{trigger:event.currentTarget.id});
 }
 new ResizeObserver(()=>fit()).observe($('board'));
-trackViewport();
+trackViewport(document.documentElement,textInput.refresh);
 
 let wakeLock = null, wakeLockPending = false;
 async function keepScreenAwake() {
@@ -229,7 +237,28 @@ function partyActions({me,host,playing,round,startProblem,game},send) {
   return footer;
 }
 
+function openInputTest() {
+  if (!canOpenInputTest(state) || $('notice').dataset.connection === 'true') return;
+  inputTestScope = {scope:state.scope,me:state.me};
+  render();
+  showInputTest($('input-test'),()=>closeInputTest(true));
+}
+
+function closeInputTest(focus = false) {
+  inputTestScope = null;
+  render();
+  if (focus) $('menu').focus({preventScroll:true});
+}
+
 function render() {
+  if (inputTestScope && (!canOpenInputTest(state) ||
+      inputTestScope.scope !== state.scope || inputTestScope.me !== state.me)) inputTestScope = null;
+  const testingInput = Boolean(inputTestScope);
+  const testScreen = $('input-test');
+  if (!testingInput && !testScreen.hidden) {
+    testScreen.hidden = true;
+    testScreen.replaceChildren();
+  }
   const r = state?.round;
   if (ownBoardRound !== r?.id) {
     ownBoardRound = r?.id;
@@ -237,10 +266,10 @@ function render() {
   }
   $('entrance').hidden = Boolean(state);
   $('entrance-actions').hidden = Boolean(state);
-  $('nav').hidden = $('players').hidden = !state;
+  $('nav').hidden = $('players').hidden = !state || testingInput;
   const tierBoard = Boolean(state?.game === TIER && r);
   for (const id of ['intro','board','deck']) $(id).hidden = !tierBoard;
-  $('party').hidden = !state || tierBoard;
+  $('party').hidden = !state || tierBoard || testingInput;
   $('rules').hidden = $('settings').hidden = !state?.game;
   app.classList.toggle('party-layout',Boolean(state && !tierBoard));
   const battleGame = isBattle(state?.game);
@@ -265,6 +294,10 @@ function render() {
   if (!state) {
     lastScreen = '';
     notice('');
+    panel.render();
+    return;
+  }
+  if (testingInput) {
     panel.render();
     return;
   }

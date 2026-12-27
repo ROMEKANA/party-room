@@ -20,8 +20,10 @@ import {setting} from './settings.js';
 import {TURN_GRACE_CHOICES} from './time-settings.js';
 import {playSound} from './sound.js';
 import {readStorage,writeStorage} from './storage.js';
+import {canOpenInputTest} from './input-check.js';
+import {trackComposition} from './text-input.js';
 
-export function dialogs(getState,send,loadHistory,swapPlayers) {
+export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest) {
   const overlay = $('overlay'), dialog = $('dialog'), peekButton = $('peek-board');
   let panel = null, lastKey = '', problem = '', tab = 0;
   const turnStorageKey = 'tier-studio-acknowledged-turn';
@@ -160,7 +162,9 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
     const historyOpen = kind === 'roundHistory';
     const choosingGame = kind === 'gameList';
     const gameListOpen = choosingGame || kind === 'ruleList';
-    const key = readingPanels.includes(kind) ? JSON.stringify([kind,active.game,active.data])
+    // Topic rerolls and unrelated sync updates keep the same editor and IME session.
+    const topicEditor = kind === 'hintTopic' || kind === 'topic';
+    const key = topicEditor ? JSON.stringify([kind,s.scope,s.me,r.id]) : readingPanels.includes(kind) ? JSON.stringify([kind,active.game,active.data])
       : JSON.stringify([kind,active?.data,r?.id,
       stablePanels.includes(kind) ? null : r?.version,r?.input?.id,
       ['input','ownCards'].includes(kind) && r?.mode===4 ? r.ownCards : null,
@@ -170,7 +174,10 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
       kind==='battleJobDetail'?r?.familiars:null,
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
       kind==='commonSettings'?[s?.common,s?.host,s?.playing]:null]);
-    if (!force && key===lastKey) return;
+    if (!force && key===lastKey) {
+      if (topicEditor) dialog.querySelector('[data-topic-candidate]').textContent = r.candidate;
+      return;
+    }
     const gameListScroll = !force && choosingGame ? dialog.querySelector('.dialog-body')?.scrollTop ?? 0 : 0;
     const oldInput = dialog.querySelector('input[type=text]');
     const preserve = oldInput && oldInput.dataset.key === String(active?.data?.card?.id ?? r?.input?.id ?? r?.id);
@@ -218,6 +225,12 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
     alert.setAttribute('role','alert');
     dialog.append(body,alert);
     const act = (type, fields = {}) => send(type,fields,r);
+    const topicAct = (type,fields) => {
+      const live = getState();
+      if (live?.scope !== s?.scope || live?.round?.id !== r?.id ||
+          automatic(live)?.kind !== kind) return false;
+      return send(type,fields,live.round);
+    };
     const done = async (type,fields = {}) => {if (await act(type,fields)) close();};
     const actionRow = (...buttons) => {
       const line = el('div','action-row');
@@ -301,9 +314,11 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
       input.setAttribute('aria-label',isTopic?'自分で入力':'単語');
       if (isTopic) {
         const random = el('section','topic-random');
-        random.append(el('h3','topic-label','用意されたお題から'),el('p','dialog-word',r.candidate),
-          actionRow(button('引き直す',()=>act('reroll')),
-            button('このお題で確定',()=>act('topic',{source:'random'}),'primary')));
+        const candidate = el('p','dialog-word',r.candidate);
+        candidate.dataset.topicCandidate = '';
+        random.append(el('h3','topic-label','用意されたお題から'),candidate,
+          actionRow(button('引き直す',()=>topicAct('reroll')),
+            button('このお題で確定',()=>topicAct('topic',{source:'random'}),'primary')));
         body.append(random);
       } else {
         text(r.topic);
@@ -312,6 +327,10 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
       const form = el('form','input-form'+(isTopic?' topic-custom':''));
       const submit = el('button','primary',isTopic?'入力したお題で確定':editing?'修正する':'提出');
       const validate = () => {submit.disabled = !input.value.trim() || [...input.value.trim()].length>60;};
+      const composition = trackComposition(input,validate);
+      form.dataset.keyboardGroup = '';
+      input.dataset.keyboardField = '';
+      submit.dataset.keyboardSubmit = '';
       validate();
       input.oninput = () => {
         drafts.set(input.dataset.key,input.value);
@@ -320,9 +339,9 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
       };
       form.onsubmit = async event => {
         event.preventDefault();
-        if (submit.disabled || overlay.classList.contains('peeking')) return;
+        if (composition.blocksSubmit() || submit.disabled || overlay.classList.contains('peeking')) return;
         const word = input.value;
-        const ok = await (isTopic ? act('topic',{source:'custom',word}) :
+        const ok = await (isTopic ? topicAct('topic',{source:'custom',word}) :
           act(editing?'editWord':'word',{card:edited?.id ?? r.input.id,word}));
         if (ok) {
           drafts.delete(input.dataset.key);
@@ -438,7 +457,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
       const {player,action,familiarResult} = active.data;
       jobDetails(body,player,action,r?.familiars?.find(entry=>entry.owner === player.id),familiarResult);
     } else if (kind==='hintTopic') {
-      const input = renderHintTopic(body,r,act,drafts.get(r.id) ?? '',value=>drafts.set(r.id,value));
+      const input = renderHintTopic(body,r,topicAct,drafts.get(r.id) ?? '',value=>drafts.set(r.id,value));
       if (focused) input.focus({preventScroll:true});
     } else if (kind==='hintPass') {
       text('このラウンドの回答をパスしますか？');
@@ -515,6 +534,11 @@ export function dialogs(getState,send,loadHistory,swapPlayers) {
       if (s.game===CIRCLE && r) items.push(['≡ テーブルの記録','circleLog']);
       for (const [name,view] of items) menu.append(button(name,()=>open(view)));
       if (s.host===s.me) {
+        if (canOpenInputTest(s)) menu.append(button('入力テスト',()=>{
+          if (!canOpenInputTest(getState())) return;
+          close();
+          openInputTest();
+        }));
         if (s.game!==WEREWOLF || !s.playing) menu.append(button('▤ 履歴をリセット',()=>open('resetHistory')));
         if (s.playing) menu.append(button('■ ゲーム途中終了',()=>open('end')));
         if (s.game) menu.append(button('⌂ ロビーに戻る',()=>s.playing?open('lobby'):done('lobby')));

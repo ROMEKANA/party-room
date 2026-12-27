@@ -4,6 +4,7 @@ import {historyCount,historyParticipants} from './history-display.js';
 import {HINT_MAX_LENGTH,HINT_SECONDS,HINT_TOPIC_MAX_LENGTH,hintText} from './hint-rules.js';
 import {setting} from './settings.js';
 import {timedTurnUI} from './timed-turn.js';
+import {trackComposition} from './text-input.js';
 
 const writing = phase=>['prepare','select','closing'].includes(phase);
 const noAnswer = {
@@ -51,38 +52,34 @@ export function hintEntry({label,max,caption = '確定',initial = '',onInput,onS
   input.placeholder = label;
   const submit = el('button','primary',caption);
   submit.type = 'submit';
-  let composing = false, confirmingConversion = false;
+  form.dataset.keyboardGroup = '';
+  input.dataset.keyboardField = '';
+  submit.dataset.keyboardSubmit = '';
+  const composition = trackComposition(input,composing=>{
+    if (composing) update();
+    else inputChanged();
+  });
   function update() {
-    submit.disabled = input.readOnly || composing || !hintText(input.value,max);
+    submit.disabled = input.readOnly || composition.isComposing() || !hintText(input.value,max);
   }
   function inputChanged() {
-    if (!composing) {
+    if (!composition.isComposing()) {
       const characters = [...input.value];
       if (characters.length > max) input.value = characters.slice(0,max).join('');
     }
     onInput?.(input.value);
     update();
   }
-  input.addEventListener('compositionstart',()=>{composing = true; update();});
-  input.addEventListener('compositionend',()=>{composing = false; inputChanged();});
   input.addEventListener('input',inputChanged);
-  // Some IMEs dispatch Enter before delivering compositionend.
-  input.addEventListener('keydown',event=>{
-    if (event.key === 'Enter' && (composing || event.isComposing || event.keyCode === 229)) {
-      // Let the IME accept the conversion and suppress a follow-on form submit.
-      confirmingConversion = true;
-      setTimeout(()=>{confirmingConversion = false;},0);
-    }
-  });
   form.onsubmit = event=>{
     event.preventDefault();
-    if (!confirmingConversion && !submit.disabled && canSubmit()) onSubmit(input.value);
+    if (!composition.blocksSubmit() && !submit.disabled && canSubmit()) onSubmit(input.value);
   };
   form.append(input,submit);
   update();
   return {
     form,input,
-    settledText:()=>composing ? '' : hintText(input.value,max),
+    settledText:()=>composition.isComposing() ? '' : hintText(input.value,max),
     setOpen(open) {input.readOnly = !open; update();},
   };
 }
@@ -92,7 +89,9 @@ export function renderHintTopic(root,round,send,draft,onDraft) {
   const controls = el('div','action-row');
   controls.append(button('引き直す',()=>send('hintReroll')),
     button('このお題で確定',()=>send('hintTopic',{source:'random'}),'primary'));
-  random.append(el('h3','topic-label','用意されたお題から'),el('p','dialog-word',round.candidate),controls);
+  const candidate = el('p','dialog-word',round.candidate);
+  candidate.dataset.topicCandidate = '';
+  random.append(el('h3','topic-label','用意されたお題から'),candidate,controls);
   const custom = el('section','topic-custom');
   const entry = hintEntry({label:'自分で入力',max:HINT_TOPIC_MAX_LENGTH,caption:'入力したお題で確定',
     initial:draft,onInput:onDraft,onSubmit:text=>send('hintTopic',{source:'custom',text})});

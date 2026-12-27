@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="./layout.css">
 <link rel="stylesheet" href="./black-white-war.css">
 <link rel="stylesheet" href="./hint-game.css">
+<link rel="stylesheet" href="./text-input.css">
 <link rel="stylesheet" href="./touch.css"></head>
 <body><main class="app">
   <header>
@@ -33,20 +34,21 @@
     </nav>
   </header>
   <section id="entrance" class="entrance">
-    <form id="join" class="entry-card" novalidate>
+    <form id="join" class="entry-card" data-keyboard-group novalidate>
       <h1>いつでもパーティールーム</h1>
-      <label>名前<input id="name" autocomplete="nickname" required placeholder="8文字まで" aria-describedby="join-error"></label>
+      <label>名前<input id="name" data-keyboard-field autocomplete="nickname" required placeholder="8文字まで" aria-describedby="join-error"></label>
       <fieldset id="avatar-fieldset">
         <legend>プレイヤーアイコン</legend>
         <div id="avatar-picker" class="avatar-picker"></div>
       </fieldset>
-      <button type="submit" class="primary">ルームに参加</button>
+      <button type="submit" class="primary" data-keyboard-submit>ルームに参加</button>
       <p id="join-error" class="error" role="alert"></p>
     </form>
   </section>
   <div id="player-swap-shade" aria-hidden="true" hidden></div>
   <button id="player-swap-cancel" class="control" type="button" hidden>キャンセル</button>
   <section id="players" class="players" aria-label="プレイヤー" hidden></section>
+  <section id="input-test" class="game-layout input-test" aria-label="入力テスト" hidden></section>
   <section id="party" class="game-layout party-screen" hidden></section>
   <section id="intro" class="intro" hidden>
     <div class="title-line"><h1 id="board-title"></h1><span id="life" class="pill"></span></div>
