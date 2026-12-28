@@ -82,7 +82,10 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「数字波長合わせゲーム」を追加',changes:[
+  {version:VERSION,title:'ゲームの表示順を統一',changes:[
+    {description:'ロビーのゲーム切り替え、ゲーム一覧、ゲームルール一覧を、ゲームが最初に追加された順に統一しました。',gameIds:[]},
+  ]},
+  {version:'13.0.0',title:'「数字波長合わせゲーム」を追加',changes:[
     {description:'2〜10人で協力し、配られた数字を小さい順に公開します。お題モードとテレパシーモードで遊べます。',gameIds:[NUMBER_WAVELENGTH]},
     {description:'お題を100問収録しました。ラウンドごとの公開順やライフの減少を対戦履歴で確認できます。',gameIds:[NUMBER_WAVELENGTH]},
   ]},

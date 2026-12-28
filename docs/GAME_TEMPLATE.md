@@ -12,6 +12,14 @@
 
 設定は `restoreDeclaredSettings(fields,stored)` で復元し、`checkSettingsPatch(fields,current,patch)` で検証する。画面は登録から `fields` と `read` を返し、標準の設定UIにつなぐ。メタデータ・設定・サーバー・画面を備える最小の実装例は [ナンバークラッシュの登録](../server/games/number-clash/index.js) と [クライアント登録](../web/games/number-clash/index.js)。小規模な模擬ゲームの作業用雛形は [登録の契約テスト](../test/contracts/registered-game.test.js) にある。
 
+## ゲームの表示順
+
+ロビーのゲーム切り替え、ゲーム一覧、ゲームルール一覧は、初回追加が古い順に並ぶ共通の `GAME_IDS` を使用する。
+
+- 新規ゲームは必ず `web/games.js` の `GAMES` の末尾に登録し、ゲーム一覧の最後に追加する。
+- 既存ゲームの改修・名称変更・リファクタリングでは登録順を変更しない。
+- 明示的な指示がない限り、ゲームの並べ替えを行わない。
+
 ## 登録と試験の順番
 
 1. 固定IDと対応人数を登録する。対戦の状態、操作の権限、競合時に照合するキー、参加者・観戦者別の公開項目を決める。

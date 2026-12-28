@@ -26,13 +26,13 @@ export const GAMES = {
   [BATTLE]: {title:'名前の知らないあのゲーム', min:2, max:10, modeMax:{boss:4}},
   [JOB_BATTLE]: {title:'真・名前の知らないあのゲーム', min:2, max:10},
   [NUMBER_CLASH]: NUMBER_CLASH_META,
-  [WEREWOLF]: {title:'人狼ゲーム', min:WOLF_MIN, max:WOLF_MAX},
   [FOUR]: {title:'せーので四目', min:2, max:4},
+  [WEREWOLF]: {title:'人狼ゲーム', min:WOLF_MIN, max:WOLF_MAX},
   [MEMORY_BATTLE]: {title:'バトル神経衰弱', min:2, max:10},
   [ADVANCED_MEMORY_BATTLE]: {title:'真・バトル神経衰弱', min:2, max:10},
   [BLACK_WHITE_WAR]: {title:'白黒戦争', min:2, max:2},
-  [NUMBER_WAVELENGTH]: WAVELENGTH_META,
-  [UNANIMOUS_GAME]: {title:'全員一致ゲーム', min:UNANIMOUS_MIN, max:UNANIMOUS_MAX},
   [HINT_GAME]: {title:'ヒントかぶっちゃだめよ', min:HINT_MIN_PLAYERS, max:10},
+  [UNANIMOUS_GAME]: {title:'全員一致ゲーム', min:UNANIMOUS_MIN, max:UNANIMOUS_MAX},
+  [NUMBER_WAVELENGTH]: WAVELENGTH_META,
 };
 export const GAME_IDS = Object.keys(GAMES);

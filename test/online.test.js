@@ -1319,12 +1319,12 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),[soundsRelease,'7.0.0']);
   assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.2','8.0.0']);
   assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[soundsRelease,'9.1.2','9.1.1','9.0.0']);
-  assert.deepEqual(all.slice(0,25).map(entry=>entry.version),
-    [VERSION,'12.0.0','11.1.1','11.1.0','11.0.1','11.0.0','10.1.0','10.0.0',soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0']);
+  assert.deepEqual(all.slice(0,26).map(entry=>entry.version),
+    [VERSION,'13.0.0','12.0.0','11.1.1','11.1.0','11.0.1','11.0.0','10.1.0','10.0.0',soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0']);
   assert.deepEqual(releaseEntries(BLACK_WHITE_WAR).map(entry=>entry.version),['10.0.0']);
   assert.deepEqual(releaseEntries(HINT_GAME).map(entry=>entry.version),['11.1.0','11.0.1','11.0.0']);
   assert.deepEqual(releaseEntries(UNANIMOUS_GAME).map(entry=>entry.version),['12.0.0']);
-  assert.deepEqual(releaseEntries(NUMBER_WAVELENGTH).map(entry=>entry.version),[VERSION]);
+  assert.deepEqual(releaseEntries(NUMBER_WAVELENGTH).map(entry=>entry.version),['13.0.0']);
   assert.equal(byVersion['11.1.1'].title,'開発基盤の整理');
   assert.deepEqual(byVersion['11.1.1'].changes.map(change=>change.gameIds),[[]]);
   assert.equal(byVersion['11.1.0'].title,'スマートフォンの文字入力を改善');
@@ -1334,7 +1334,10 @@ test('update information keeps every past release and filters shared changes by 
   assert.equal(byVersion['10.1.0'].title,'観戦者とプレイヤー管理を刷新');
   assert.equal(byVersion['10.0.0'].title,'「白黒戦争」を追加');
   assert.equal(byVersion[soundsRelease].title,'全ゲームに効果音を追加');
-  assert.deepEqual(byVersion[soundsRelease].changes,[{description:'全ゲームに効果音を追加しました。',gameIds:GAME_IDS.filter(id=>![BLACK_WHITE_WAR,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH].includes(id))}]);
+  assert.equal(byVersion[soundsRelease].changes.length,1);
+  assert.equal(byVersion[soundsRelease].changes[0].description,'全ゲームに効果音を追加しました。');
+  assert.deepEqual(byVersion[soundsRelease].changes[0].gameIds.toSorted(),
+    GAME_IDS.filter(id=>![BLACK_WHITE_WAR,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH].includes(id)).sort());
   assert.equal(byVersion['9.1.2'].title,'神経衰弱の終了画面と共通画面を改善');
   assert.deepEqual(byVersion['9.1.2'].changes.map(change=>change.gameIds),[[MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE],[],[]]);
   assert.equal(byVersion['9.1.1'].title,'「真・バトル神経衰弱」に効果音を追加');
