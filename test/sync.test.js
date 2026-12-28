@@ -126,3 +126,38 @@ test('synchronization suppresses audio until the first current response after en
   await poll();
   assert.deepEqual(eligible,[false,true,false,true,false,false,true]);
 });
+
+test('same-name recovery tries another registered credential only for a protected seat',async t=>{
+  const storage = new Map([
+    ['party-room-wolf-recovery:名前',JSON.stringify({round:'previous-game',key:'wolf-key'})],
+    ['party-room-unanimous-recovery:名前',JSON.stringify({round:'current-game',key:'unanimous-key'})],
+  ]);
+  const attempts = [];
+  const localStorage = {getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)};
+  let rejection = 'protectedSeat';
+  const browser = {
+    localStorage,sessionStorage:{getItem:()=>null,setItem(){}},
+    document:{hidden:false,addEventListener(){}},window:{addEventListener(){}},
+    setTimeout:()=>0,clearTimeout(){},
+    fetch:async(path,{headers})=>{
+      assert.equal(path,'/api/join');
+      attempts.push(headers.Authorization);
+      if (headers.Authorization === 'Bearer wolf-key') return Response.json({error:'rejected',code:rejection},{status:403});
+      return Response.json({revision:1,at:0,token:'new-key',version:VERSION,state:{
+        me:'名前',game:'unanimous-game',round:{id:'current-game',participant:true},
+      }});
+    },
+  };
+  for (const [key,value] of Object.entries(browser)) {
+    const before = Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
+    t.after(()=>before ? Object.defineProperty(globalThis,key,before) : delete globalThis[key]);
+  }
+  const sync = connect(()=>{},()=>{},()=>{},()=>{});
+  await sync.join('名前');
+  assert.deepEqual(attempts,['Bearer wolf-key','Bearer unanimous-key']);
+  rejection = 'full';
+  attempts.length = 0;
+  await assert.rejects(sync.join('名前'),{code:'full'});
+  assert.deepEqual(attempts,['Bearer wolf-key']);
+});

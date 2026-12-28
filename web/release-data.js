@@ -1,4 +1,4 @@
-import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME} from './games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME,UNANIMOUS_GAME} from './games.js';
 import {VERSION} from './version.js';
 
 const legacyReleases = [
@@ -82,7 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'開発基盤の整理',changes:[
+  {version:VERSION,title:'「全員一致ゲーム」を追加',changes:[
+    {description:'2〜10人で、同じ回答をそろえる全員一致モードと、全員が違う回答を目指すバラバラモードで遊べます。',gameIds:[UNANIMOUS_GAME]},
+    {description:'全員の回答を一斉に公開し、お題決定者が成功・失敗を判定します。連続成功や成功率、ラウンドごとの履歴を確認できます。',gameIds:[UNANIMOUS_GAME]},
+  ]},
+  {version:'11.1.1',title:'開発基盤の整理',changes:[
     {description:'全11ゲームの設定や進行を支える内部構成を整理しました。',gameIds:[]},
   ]},
   {version:'11.1.0',title:'スマートフォンの文字入力を改善',changes:[

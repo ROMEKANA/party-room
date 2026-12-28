@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {harness} from '../../scripts/test-support/online.mjs';
-import {FOUR,GAME_IDS,GAMES,TIER} from '../../web/games.js';
+import {FOUR,GAME_IDS,GAMES,TIER,UNANIMOUS_GAME} from '../../web/games.js';
 
 test('all published games restore an active round with separate participant and spectator views',async()=>{
   for (const game of GAME_IDS) {
@@ -26,11 +26,13 @@ test('all published games restore an active round with separate participant and 
     assert.equal(started.playing,true,game);
     const current = await h.req('state',null,host.token,{'X-App-Version':'11.1.0'});
     assert.equal(current.status,200,game);
-    assert.equal(current.state.round.id,started.round.id,game);
+    if (game === UNANIMOUS_GAME) assert.equal(current.state.round,null,game);
+    else assert.equal(current.state.round.id,started.round.id,game);
+    assert.equal((await host.state()).round.id,started.round.id,game);
     const watching = await observer.state();
     assert.equal(watching.round.id,started.round.id,game);
     assert.equal(watching.players.find(player=>player.id===observer.name).spectator,true,game);
-    assert.doesNotMatch(JSON.stringify(watching),/"(?:token|wolfRecovery)":/,game);
+    assert.doesNotMatch(JSON.stringify(watching),/"(?:token|wolfRecovery|unanimousRecovery)":/,game);
     assert.deepEqual((await host.history()).record,[],game);
     assert.equal(h.raw().round.id,started.round.id,game);
     h.sqlite.close();

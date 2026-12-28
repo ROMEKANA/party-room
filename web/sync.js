@@ -108,8 +108,18 @@ export function connect(onState,onError,onClose,onUpdate) {
   }
   async function join(name, avatarId, automatic = false) {
     if (!automatic && available()) throw Object.assign(new Error('アプリを更新してください。'),{code:'updateRequired'});
-    const key = [...clientGames.values()].map(game=>game.recovery?.key(name)).find(Boolean) ?? (automatic?token:null);
-    const data = await request('join',{name,avatarId},key);
+    const keys = [...new Set([...clientGames.values()].map(game=>game.recovery?.key(name)).filter(Boolean))];
+    if (automatic && token && !keys.includes(token)) keys.push(token);
+    if (!keys.length) keys.push(null);
+    let data;
+    for (const [index,key] of keys.entries()) {
+      try {
+        data = await request('join',{name,avatarId},key);
+        break;
+      } catch (error) {
+        if (error.code !== 'protectedSeat' || index === keys.length - 1) throw error;
+      }
+    }
     generation++;
     revision = at = -1;
     token = data.token;

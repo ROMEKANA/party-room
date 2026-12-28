@@ -49,7 +49,10 @@ let clock = 100_000, step = 0;
 const actualNow = Date.now;
 Date.now = ()=>clock;
 try {
-  const request = async (fixture,worker,path,token,body,version='11.1.0')=>{
+  const versionResponse = await oldWorker.fetch(new Request('https://test.local/api/version'),{DB:reference.db});
+  assert.equal(versionResponse.status,200);
+  const {version:baselineVersion} = await versionResponse.json();
+  const request = async (fixture,worker,path,token,body,version=baselineVersion)=>{
     const res=await worker.fetch(new Request('https://test.local/api/'+path,{
       method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
       headers:{'X-App-Version':version,...(token ? {Authorization:'Bearer '+token} : {})},

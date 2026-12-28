@@ -17,6 +17,7 @@ const legacyGameFiles = new Set([
 ]);
 const names = /\b(?:TIER|CIRCLE|BATTLE|JOB_BATTLE|FOUR|BLACK_WHITE_WAR|WEREWOLF|HINT_GAME|MEMORY_BATTLE|ADVANCED_MEMORY_BATTLE|isBattle|isMemoryBattle|battleMove|battleJob|battleSwap|battleRandom|fourColumn|memoryCard|warCard|wolfRecovery|hintSession|hintSubmit|hintAnswer|resetWolfHistory|resetWolfPoints|battleSettings|jobBattleSettings|memorySettings|advancedMemorySettings|hintSettings|wolfSettings|fourSettings|warSettings|consensusResult|nominatedParent|nominatedSetter|nominatedMode1Setter|wolfNight|wolfInProgress|hintGame|fourGame|battleGame|warGame|memoryGame|wolfGame|circleLog|hintTopic|hintPass|battleJobDetail|wolfEndDiscussion)\b|['"](?:job-battle|unknown-battle|memory-battle|advanced-memory-battle|black-white-war|hint-game|werewolf|circle-cross|simultaneous-four|attemptResult|turnResult|voteResult|discussion|jobs|oral)['"]/;
 const conditions = /\b(?:if|switch|case)\b|[?]|&&|\|\||=>|^[\s]*(?:\{|[A-Za-z]+:)/;
+const newGame = /unanimous(?:-game|Settings|Session|Submit|Answer|Topic|Judge|Recovery|Reroll)|UNANIMOUS_GAME/;
 const migrated = /\b(?:number(?:Card|Closed|Invalid|Settings|Game|Match|Board|Clash|View|Ranking)|NUMBER_CLASH)\b|number-clash/;
 
 async function modules(directory) {
@@ -35,6 +36,7 @@ export async function legacyBranches() {
     if (composition.has(path) || legacyGameFiles.has(path) || /^(server|web|shared)\/games\//.test(path)) continue;
     const source = await readFile(path,'utf8');
     assert.doesNotMatch(source,migrated,path);
+    assert.doesNotMatch(source,newGame,path);
     assert.doesNotMatch(source,/^import\b[^\n]+['"][^'"]*(?:\/games\/|\/families\/)/m,path);
     const matches = source.split('\n').map(line=>line.trim())
       .filter(line=>line && !line.startsWith('//') && (names.test(line) && conditions.test(line) ||

@@ -1,0 +1,85 @@
+.unanimous-art {width:100%;height:100%;object-fit:cover}
+.unanimous-screen {--layout-gap:clamp(4px,1dvh,9px)}
+.unanimous-screen :is(h2,p),.unanimous-history h3 {margin:0}
+.unanimous-settings {width:min(100%,410px);align-self:center}
+.unanimous-settings .setting-row {grid-template-columns:1fr minmax(43%,auto);align-items:center;gap:8px}
+.unanimous-meta {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px 8px;line-height:1.2}
+.unanimous-meta > strong {font-size:clamp(.77rem,3.4vw,.9375rem);color:#224d58}
+.unanimous-score {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 8px;font-size:clamp(.6875rem,3vw,.8125rem);color:#405951;font-variant-numeric:tabular-nums}
+.unanimous-center {position:relative;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:var(--layout-gap);text-align:center}
+.unanimous-prompt,.unanimous-count {font-size:.875rem;color:#405951;text-align:center;overflow-wrap:anywhere}
+.unanimous-screen .unanimous-topic,.unanimous-history .unanimous-topic {font-size:clamp(1.2rem,5vw,1.85rem);font-weight:750;line-height:1.15;overflow-wrap:anywhere}
+.unanimous-with-cards {justify-content:flex-start}
+.unanimous-result-heading {display:grid;gap:4px;flex:none}
+.unanimous-result-heading .unanimous-topic {font-size:clamp(.875rem,4vw,1.25rem)}
+.unanimous-result-heading h2 {font-size:clamp(1rem,4.5vw,1.35rem);line-height:1.15}
+.unanimous-success {color:#236249}
+.unanimous-failure {color:#943b38}
+.unanimous-cards {
+  width:min(100%,520px);
+  min-height:0;
+  margin-inline:auto;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-auto-rows:minmax(min-content,1fr);
+  gap:clamp(3px,1vw,7px);
+}
+.unanimous-screen .unanimous-cards {
+  flex:0 1 auto;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.unanimous-card {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  min-width:0;
+  min-height:44px;
+  padding:4px 5px;
+  gap:2px;
+  border:1px solid #a6bbb6;
+  border-radius:9px;
+  background:#fbfdfa;
+  color:#243f44;
+  text-align:center;
+}
+.unanimous-card.unanimous-blank {background:#eef2ee;color:#506560}
+.unanimous-answer {font-size:clamp(.875rem,4vw,1.125rem);line-height:1.16;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.unanimous-author {font-size:clamp(.7rem,2.8vw,.8125rem);line-height:1.15;color:#45605d;overflow-wrap:anywhere;max-width:100%}
+.unanimous-footer {display:flex;align-items:center;justify-content:center;gap:6px}
+.unanimous-footer:empty {display:none}
+.unanimous-footer > button {flex:1;min-width:0}
+.unanimous-footer :is(.party-actions,.party-start) {width:100%}
+.unanimous-footer .party-actions button {width:auto;flex:1;padding:5px 2px}
+.unanimous-footer :is(.control,.primary) {min-height:38px}
+.unanimous-entry {display:flex;align-items:center;flex:1;gap:6px;min-width:0}
+.unanimous-entry :is(input,textarea) {width:100%;margin:0;min-width:0;padding:6px 8px;resize:none;line-height:1.2}
+.unanimous-entry button {width:auto;flex:none;min-height:38px;padding:5px 10px}
+.unanimous-history {display:grid;gap:8px}
+.unanimous-history-mode {font-weight:700}
+.unanimous-confetti {position:absolute;z-index:1;top:22px;left:50%;pointer-events:none;animation:unanimous-fade 850ms both}
+.unanimous-confetti i {position:absolute;width:7px;height:9px;border-radius:2px;background:#27816d;animation:unanimous-confetti 700ms var(--delay) both}
+.unanimous-confetti i:nth-child(3n) {background:#d58236}
+.unanimous-confetti i:nth-child(3n + 1) {background:#6d7dd0}
+.unanimous-enter {animation:unanimous-enter 220ms ease-out both}
+@keyframes unanimous-fade {0%,70% {opacity:1} 100% {opacity:0}}
+@keyframes unanimous-confetti {
+  0% {transform:rotate(var(--angle)) translateX(5px) rotate(0deg)}
+  100% {transform:rotate(var(--angle)) translateX(104px) rotate(140deg)}
+}
+@keyframes unanimous-enter {from {opacity:.45;transform:translateY(4px)} to {opacity:1;transform:translateY(0)}}
+@media(max-height:745px) {
+  .unanimous-cards.unanimous-many {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .unanimous-card {min-height:40px;padding:3px 4px}
+  .unanimous-many .unanimous-answer {font-size:clamp(.8125rem,3.45vw,1rem)}
+}
+@media(max-height:570px) {
+  .unanimous-screen {--layout-gap:4px}
+  .unanimous-card {min-height:35px;padding:2px 3px}
+  .unanimous-many .unanimous-author {font-size:.6875rem}
+}
+@media(prefers-reduced-motion:reduce) {
+  .unanimous-enter {animation:none}
+  .unanimous-confetti {display:none}
+}
