@@ -1,16 +1,18 @@
-import {settingDefaults,restoreDeclaredSettings} from '../../core/settings.js';
+import {timeLimit,playerChoice} from '../../core/setting-presets.js';
 import {TURN_SECONDS_CHOICES} from '../../core/time-settings.js';
+import {settingDefaults,restoreDeclaredSettings} from '../../core/settings.js';
 
 export const HINT_MIN_PLAYERS = 3;
 export const HINT_MAX_LENGTH = 20;
 export const HINT_TOPIC_MAX_LENGTH = 60;
 export const HINT_SECONDS = TURN_SECONDS_CHOICES;
 export const HINT_FIELDS = [
-  {key:'seconds',label:'ヒント記入制限時間',type:'time',choices:HINT_SECONDS,default:60,unit:'秒',group:'basic'},
-  {key:'answerSeconds',label:'回答制限時間',type:'time',choices:HINT_SECONDS,default:60,unit:'秒',group:'basic'},
-  {key:'answerer',label:'次の回答者',type:'player',choices:({ids})=>[null,...ids],default:null,nullLabel:'自動',group:'basic'},
-  {key:'setter',label:'次のお題決定者',type:'player',choices:({ids,values})=>[null,...(values.answerer ? ids.filter(id=>id!==values.answerer) : [])],
-    default:null,nullLabel:'自動',group:'basic',enabledWhen:({values})=>Boolean(values.answerer)},
+  timeLimit('seconds','ヒント記入制限時間',{default:60}),
+  timeLimit('answerSeconds','回答制限時間',{default:60}),
+  playerChoice('answerer','次の回答者',{nullLabel:'自動'}),
+  playerChoice('setter','次のお題決定者',{nullLabel:'自動',
+    choices:({ids,values})=>[null,...(values.answerer ? ids.filter(id=>id!==values.answerer) : [])],
+    enabledWhen:({values})=>Boolean(values.answerer)}),
 ];
 export const HINT_SETTINGS = settingDefaults(HINT_FIELDS);
 

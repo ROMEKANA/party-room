@@ -12,6 +12,19 @@ import {ROOM_SETTINGS} from '../shared/core/room-settings.js';
 import {playSound} from './sound.js';
 import {canOpenInputTest} from './input-check.js';
 
+const resetSettingsActions = {
+  settings:{type:'resetGameSettings',message:'このゲームの設定を初期値に戻します。よろしいですか？'},
+  commonSettings:{type:'resetCommonSettings',
+    message:'ルームの共通設定を初期値に戻します。保存期間を超えた履歴は期限切れになります。よろしいですか？'},
+};
+
+const canResetSettings = (view,s)=>Boolean(s && view.scope === s.scope && view.game === s.game && s.host === s.me && !s.playing &&
+  (view.kind === 'commonSettings' || view.kind === 'settings' && view.data.fromMenu && s.game));
+const resetTarget = s=>({game:s.game,scope:s.scope,hostEpoch:s.hostEpoch ?? null,
+  round:s.round?.id ?? null,version:s.round?.version ?? 0});
+const resetTargetIsCurrent = (view,s)=>canResetSettings(view,s) &&
+  Object.entries(resetTarget(s)).every(([key,value])=>view.reset.target[key] === value);
+
 export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serverNow) {
   const overlay = $('overlay'), dialog = $('dialog'), peekButton = $('peek-board');
   let panel = null, lastKey = '', problem = '', tab = 0;
@@ -102,6 +115,33 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
     if (soundedPanel && overlay.hidden) playSound('close');
     if (trigger) (trigger.closest('[hidden]') ? $('brand-version') : trigger).focus({preventScroll:true});
   }
+  function cancelSettingsReset(view) {
+    if (view.reset.pending) return;
+    delete view.reset;
+    problem = '';
+    render(true);
+    dialog.querySelector('.settings-reset-button')?.focus({preventScroll:true});
+  }
+  async function confirmSettingsReset(view) {
+    const reset = view.reset;
+    if (panel !== view || !reset || reset.pending) return;
+    const live = getState();
+    if (!resetTargetIsCurrent(view,live)) {
+      render();
+      return;
+    }
+    reset.pending = true;
+    problem = '';
+    render(true);
+    const accepted = await send(resetSettingsActions[view.kind].type,reset.target);
+    if (panel !== view || view.reset !== reset) return;
+    reset.pending = false;
+    if (accepted) delete view.reset;
+    else problem ||= '設定を初期化できませんでした。もう一度お試しください。';
+    render(true);
+    dialog.querySelector(accepted ? '.settings-reset-button' : '.settings-reset-confirm button:last-child')
+      ?.focus({preventScroll:true});
+  }
   function error(message) {
     problem = message;
     const line = $('dialog-error');
@@ -127,10 +167,17 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
       panel.historyMinutes = s.common.historyMinutes;
       refreshHistory(panel);
     }
+    if (panel?.reset && !resetTargetIsCurrent(panel,s)) {
+      delete panel.reset;
+      problem = '画面またはホストが変わりました。最新の設定を確認してください。';
+      force = true;
+    }
     const active = panel ?? automatic(s);
     const kind = active?.kind;
     const registration = clientGames.get(active?.game ?? s?.game);
     const gamePanel = registration?.panels?.[kind];
+    const canReset = active && canResetSettings(active,s);
+    const confirmingReset = Boolean(active?.reset);
     const peekCard = gamePanel?.peek?.(s,r);
     if (!peekCard || peekButton.dataset.card !== peekCard) stopPeeking();
     peekButton.dataset.card = peekCard ?? '';
@@ -144,7 +191,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
     const key = topicEditor ? JSON.stringify([kind,s.scope,s.me,r.id]) : readingPanels.includes(kind) ? JSON.stringify([kind,active.game,active.data])
       : JSON.stringify([kind,active?.data,r?.id,
       stablePanels.includes(kind) || gamePanel?.stable ? null : r?.version,gamePanel?.draftKey?.(active,r),
-      kind==='settings'?[s?.host,r?.phase,registration?.settingsView?.key?.(s),registration?.settings?.read(s)]:null,
+      kind==='settings'?[s?.host,s?.playing,r?.phase,registration?.settingsView?.key?.(s),registration?.settings?.read(s)]:null,
       ['menu','playerManagement','player','confirmPlayer'].includes(kind)?[s?.host,s?.players,s?.playing]:null,
       gamePanel?.key?.(r),
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
@@ -170,9 +217,10 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
     dialog.classList.toggle('release-dialog',releasesOpen);
     dialog.classList.toggle('rules-dialog',kind==='rules');
     dialog.classList.toggle('game-list-dialog',gameListOpen);
+    dialog.classList.toggle('settings-reset-dialog',canReset && !confirmingReset);
     dialog.replaceChildren();
     if (!active) return;
-    problem = '';
+    if (!canReset && !resetSettingsActions[kind]) problem = '';
     const recordPanel = active.record && clientGames.get(active.record.gameId)?.historyPanel?.(active.record,active.card);
     const titles = {
       releaseHistory:'アップデート情報',settings:'ゲーム設定',rules:active.data?.fromList ? GAMES[active.game].title+'の遊び方' : '遊び方',
@@ -182,7 +230,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
       playerManagement:'プレイヤー管理',commonSettings:'共通設定',gameList:'ゲーム一覧',lobby:'ロビーに戻る',
     };
     const head = el('div','modal-head');
-    const title = el('h2','',(typeof gamePanel?.title === 'function' ? gamePanel.title(r) : gamePanel?.title) ?? titles[kind]);
+    const title = el('h2','',confirmingReset ? '設定を初期化' : (typeof gamePanel?.title === 'function' ? gamePanel.title(r) : gamePanel?.title) ?? titles[kind]);
     title.id = 'dialog-title';
     head.append(title);
     if (historyOpen && active.selected) {
@@ -196,7 +244,8 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
       head.append(button('一覧に戻る',()=>open('ruleList')));
     }
     if (panel) {
-      const x = button('×',close,'icon-button');
+      const x = button('×',confirmingReset ? ()=>cancelSettingsReset(active) : close,'icon-button');
+      x.disabled = Boolean(active.reset?.pending);
       x.setAttribute('aria-label','閉じる');
       head.append(x);
     }
@@ -222,7 +271,16 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
     };
     const actions = (...buttons) => body.append(actionRow(...buttons));
     const text = (value,cls = 'dialog-copy') => body.append(el('p',cls,value));
-    if (releasesOpen) {
+    if (confirmingReset) {
+      body.classList.add('settings-reset-confirm');
+      body.setAttribute('aria-busy',String(active.reset.pending));
+      text(resetSettingsActions[kind].message);
+      const cancel = button('キャンセル',()=>cancelSettingsReset(active));
+      const confirm = button('初期化',()=>confirmSettingsReset(active),'control danger');
+      cancel.disabled = confirm.disabled = active.reset.pending;
+      actions(cancel,confirm);
+      if (!active.reset.pending) cancel.focus({preventScroll:true});
+    } else if (releasesOpen) {
       releaseHistory(body,active.game);
       head.querySelector('button').focus({preventScroll:true});
     } else if (gameListOpen) {
@@ -304,7 +362,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
         body.append(tabs);
       }
       view.render(body,s,act,view.tabs ? tab : null,open,{tab,selectTab});
-      if (!view.noDone && s.host===s.me) body.append(button('決定',close,'primary settings-done'));
+      if (!canReset && !view.noDone && s.host===s.me) body.append(button('決定',close,'primary settings-done'));
     } else if (kind==='settings' && registration?.settings) {
       const registration = clientGames.get(s.game);
       const tabs = el('div','action-row');
@@ -316,7 +374,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
       },index===tab?'selected control':'control')));
       if (groups.length > 1) body.append(tabs);
       registeredSettings(body,registration,groups[tab],getState,act);
-      if (s.host===s.me) body.append(button('決定',close,'primary settings-done'));
+      if (!canReset && s.host===s.me) body.append(button('決定',close,'primary settings-done'));
     } else if (kind==='rules' && clientGames.get(active.game)?.rules) {
       const rules = el('dl','circle-settings');
       for (const [name,description] of clientGames.get(active.game).rules) {
@@ -335,7 +393,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
       items.unshift(['? ゲームルール',s.game?'rules':'ruleList']);
       if (s.game) items.splice(1,0,['⚙ ゲーム設定','settings']);
       items.push(...(registration?.menu?.(s) ?? []));
-      for (const [name,view] of items) menu.append(button(name,()=>open(view)));
+      for (const [name,view] of items) menu.append(button(name,()=>open(view,{fromMenu:view === 'settings'})));
       if (s.host===s.me) {
         if (canOpenInputTest(s)) menu.append(button('入力テスト',()=>{
           if (!canOpenInputTest(getState())) return;
@@ -385,13 +443,28 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
         if (controls.length) actions(...controls);
       }
     }
+
+    if (canReset && !confirmingReset) {
+      const footer = el('div','settings-reset-actions');
+      footer.append(button('設定を初期化',()=>{
+        const live = getState();
+        if (panel !== active || !canResetSettings(active,live)) return;
+        active.reset = {target:resetTarget(live),pending:false};
+        problem = '';
+        render(true);
+      },'control settings-reset-button'),button('決定',close,'primary settings-done'));
+      dialog.insertBefore(footer,alert);
+    }
   }
   const drafts = new Map();
   document.addEventListener('keydown',e=>{
-    if (e.key==='Escape' && panel) close();
+    if (e.key==='Escape' && panel) {
+      if (panel.reset) cancelSettingsReset(panel);
+      else close();
+    }
     if (e.key==='Tab' && !overlay.hidden) {
       const focusable = [...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')];
-      if (panel?.kind !== 'releaseHistory') {
+      if (panel?.kind !== 'releaseHistory' && !panel?.reset) {
         if (!peekButton.hidden) focusable.push(peekButton);
         if (!$('nav').hidden) focusable.push(...$('nav').querySelectorAll('button'));
       }

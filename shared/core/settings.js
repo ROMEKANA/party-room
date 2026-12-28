@@ -56,5 +56,6 @@ export function formatSetting(field,value,context) {
   if (field.format) return field.format(value,context);
   if (value === null) return field.nullLabel ?? 'なし';
   if (field.type === 'boolean') return value ? 'ON' : 'OFF';
+  if (field.labels && Object.hasOwn(field.labels,value)) return field.labels[value];
   return String(value)+(field.unit ?? '');
 }

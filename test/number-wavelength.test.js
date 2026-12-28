@@ -65,7 +65,7 @@ test('declared settings, all 100 topics and exact Unicode answer bounds',async t
   assert.deepEqual(wavelengthSettings,{mode:'topic',lifeMode:'challenge',lives:3,cardsPerPlayer:1,setter:null,
     answerSeconds:60,revealSeconds:60});
   for (const key of ['answerSeconds','revealSeconds']) {
-    assert.equal(WAVELENGTH_FIELDS.find(field=>field.key === key).choices,TURN_SECONDS_CHOICES);
+    assert.deepEqual(WAVELENGTH_FIELDS.find(field=>field.key === key).choices,TURN_SECONDS_CHOICES);
   }
   for (const settings of [{cardsPerPlayer:4},{lives:0},{lives:11},{mode:'other'},{revealSeconds:180},
       {setter:watch.name},{answerSeconds:'60'},{other:10}]) {

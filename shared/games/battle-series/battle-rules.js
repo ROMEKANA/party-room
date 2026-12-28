@@ -1,18 +1,18 @@
+import {enumChoice,integerRange,timeLimit,displayTime,playerChoice} from '../../core/setting-presets.js';
 import {settingChoices,settingDefaults} from '../../core/settings.js';
 import {JOB_ACTIONS,JOBS} from './battle-jobs.js';
-import {DEFAULT_TURN_SECONDS,RESULT_DISPLAY_MS_CHOICES,TURN_SECONDS_CHOICES} from '../../core/time-settings.js';
 
 export const BATTLE_MODES = {royale:'バトルロイヤル', teams:'チーム戦', boss:'ボス戦'};
 export const TEAM_NAMES = {pink:'ピンクチーム', blue:'水色チーム', boss:'ボス', party:'チーム側'};
 export const BATTLE_FIELDS = [
-  {key:'mode',label:'モード',type:'enum',choices:Object.keys(BATTLE_MODES),default:'royale',group:'basic',format:value=>BATTLE_MODES[value]},
-  {key:'hp',label:'初期HP',type:'integer',min:1,max:5,default:3,group:'basic'},
-  {key:'energy',label:'エネルギー上限',type:'integer',min:1,max:5,default:3,group:'basic'},
-  {key:'hitCap',label:'被弾上限',type:'integer',choices:[1,2,3,4,5,null],nullable:true,default:1,unit:'件',group:'basic'},
-  {key:'defenseLimit',label:'連続防御制限',type:'integer',choices:[1,2,3,4,5,null],nullable:true,default:3,unit:'回',group:'basic'},
-  {key:'seconds',label:'行動制限時間',type:'time',choices:TURN_SECONDS_CHOICES,default:DEFAULT_TURN_SECONDS,unit:'秒',group:'basic'},
-  {key:'resultMs',label:'ターン結果表示時間',type:'time',choices:RESULT_DISPLAY_MS_CHOICES,default:1500,unit:'ms',group:'detail'},
-  {key:'bossId',label:'ボス',type:'player',choices:({ids})=>[null,...ids],default:null,nullLabel:'ランダム',group:'boss'},
+  enumChoice('mode','モード',{choices:Object.keys(BATTLE_MODES),labels:BATTLE_MODES}),
+  integerRange('hp','初期HP',{max:5,default:3}),
+  integerRange('energy','エネルギー上限',{max:5,default:3}),
+  integerRange('hitCap','被弾上限',{choices:[1,2,3,4,5,null],nullable:true,unit:'件'}),
+  integerRange('defenseLimit','連続防御制限',{choices:[1,2,3,4,5,null],nullable:true,default:3,unit:'回'}),
+  timeLimit('seconds','行動制限時間'),
+  displayTime('resultMs','ターン結果表示時間',{default:1500}),
+  playerChoice('bossId','ボス',{group:'boss'}),
 ];
 export const BATTLE_CHOICES = Object.fromEntries(BATTLE_FIELDS.filter(field=>field.group!=='boss')
   .map(field=>[field.key,settingChoices(field)]));

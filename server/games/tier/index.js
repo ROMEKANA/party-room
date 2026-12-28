@@ -144,7 +144,9 @@ export const tier = {
   id:TIER,meta:GAMES[TIER],
   initialize:s=>Object.assign(s,{settings:{...DEFAULTS},rotation:{parent:null,setter:null},previousParent:null}),
   settings:{storageKey:'settings',always:true,
-    read:s=>restoreDeclaredSettings(TIER_SETTINGS,s.settings,{ids:idsFor(s)}),apply:settingsFor},
+    read:s=>restoreDeclaredSettings(TIER_SETTINGS,s.settings,{ids:idsFor(s)}),apply:settingsFor,
+    onReset(s) {s.nominees = {};},
+  },
   prepareRoom(s) {s.rotation ??= {parent:null,setter:null};},
   onEmpty(s,previous) {
     s.settings = {...previous.settings,nominatedParent:null,nominatedMode1Setter:null,nominatedSetter:null};

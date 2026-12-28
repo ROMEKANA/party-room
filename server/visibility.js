@@ -8,7 +8,7 @@ export function visible(s,id,now,games) {
   const roster = s.round ? roundPlayers(s,now,games) : [];
   const projection = registration?.project(s,id,{active,roster,now});
   const state = {
-    me:id,host:s.host,historyVersion:s.historyVersion ?? null,
+    me:id,host:s.host,hostEpoch:s.hostEpoch ?? null,historyVersion:s.historyVersion ?? null,
     game:s.game,selectedGame:s.selectedGame,scope:s.scope,common:s.common,playing:active,
     ...(s.round && !active ? {roundPlayers:roster} : {}),
     startProblem:currentStartProblem(s,now,games),

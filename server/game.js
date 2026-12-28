@@ -1,8 +1,8 @@
 import {resolveAvatarId} from '../shared/core/player-profile.js';
-import {gameMembers, isOnline, leave, members, notifyRoster, playing, promoteEntrants, reconcilePlayerSettings, requireGame} from './room.js';
+import {gameMembers, isOnline, leave, members, notifyRoster, playing, promoteEntrants, reconcilePlayerSettings, requireGame, setHost} from './room.js';
 import {shuffle} from './core/shuffle.js';
 import {GAMES} from '../web/games.js';
-import {ROOM_SETTINGS} from '../shared/core/room-settings.js';
+import {ROOM_DEFAULTS,ROOM_SETTINGS} from '../shared/core/room-settings.js';
 import {validSetting} from '../shared/core/settings.js';
 
 
@@ -52,7 +52,7 @@ export function action(s, p, a, now,games) {
     requireGame(target,'この参加者は現在ルームにいません。');
     if (a.type === 'transfer') {
       requireGame(target !== p && isOnline(target,now),'接続中の他の参加者にホストを譲渡してください。');
-      s.host = target.id;
+      setHost(s,target.id);
     } else if (a.type === 'kick') {
       requireGame(target !== p,'自分をキックすることはできません。');
       leave(s,target,now,games);
@@ -122,6 +122,22 @@ export function action(s, p, a, now,games) {
     requireGame(host && s.game && (a.type === 'lobby' || r) &&
       (a.type !== 'backSettings' || !playing(s,games)), '画面を移動できるのはホストです。');
     changeScreen(s,a.type === 'lobby' ? null : s.game,games);
+  } else if (a.type === 'resetGameSettings' || a.type === 'resetCommonSettings') {
+    requireGame(host,'設定を初期化できるのはホストです。',403,'forbidden');
+    requireGame(a.hostEpoch === (s.hostEpoch ?? null),'ホストが交代しました。設定を開き直してください。',409,'stale');
+    requireGame(!playing(s,games),'対戦中は設定を初期化できません。');
+    if (a.type === 'resetCommonSettings') {
+      s.common = {...ROOM_DEFAULTS};
+      return;
+    }
+    requireGame(registration,'ゲームが見つかりません。',400);
+    const settings = registration.settings;
+    if (settings) {
+      // Resolve missing saved values with the current room context and the game's own defaults.
+      s[settings.storageKey] = settings.read({...s,[settings.storageKey]:undefined});
+      settings.onReset?.(s);
+      registration.onSettingsChanged?.(s,()=>notifyRoster(s,{orderChanged:true},games));
+    }
   } else if (a.type === 'settings') {
     const settings = registration?.settings;
     requireGame(host && settings && !playing(s,games),'設定変更は開始前か結果画面のホストのみです。');

@@ -1,3 +1,4 @@
+import {toggle,timeLimit,integerRange} from '../../core/setting-presets.js';
 import {settingDefaults} from '../../core/settings.js';
 
 export const WOLF_MIN = 4;
@@ -22,31 +23,27 @@ export const WOLF_ROLES = {
   fakeWolf:{name:'裏切り人狼',team:'citizen',black:true,action:'guard',rule:'夜に1人を護衛します。占いと霊媒の判定では人狼です。'},
 };
 
-const toggle = (key,label,value)=>({key,label,type:'boolean',default:value,group:'basic'});
-const timer = (key,label,choices,value,group='timing')=>({
-  key,label,type:'time',choices,default:value,group,nullLabel:'制限時間なし',unit:'秒',
-});
-const points = (key,label,value)=>({
-  key,label,type:'integer',min:0,max:20,default:value,group:'detail',unit:'点',
-});
-const phaseSeconds = [5,10,15,20,30,45,60,90,120,180,240,300,420,600,null];
+const phaseTiming = {choices:[5,10,15,20,30,45,60,90,120,180,240,300,420,600,null],
+  group:'timing',nullLabel:'制限時間なし'};
+const winPoints = {min:0,max:20,group:'detail',unit:'点'};
 
 export const WOLF_FIELDS = [
-  toggle('firstAttack','初夜の襲撃',false),
-  toggle('firstDivine','初夜占い',true),
-  toggle('firstWhite','初夜の白出し',false),
-  toggle('firstExecution','初日の処刑',false),
-  toggle('revote','同数投票時に再投票',true),
-  toggle('skipTie','同数投票時に処刑スキップ',true),
-  toggle('revealDead','死亡時の役職公開',false),
-  toggle('publicVotes','投票詳細の公開',true),
-  timer('discussionSeconds','昼の議論時間',phaseSeconds,180),
-  timer('voteSeconds','昼の投票時間',phaseSeconds,30),
-  timer('nightSeconds','夜の行動時間',phaseSeconds,60),
-  timer('resultSeconds','投票結果表示時間',[3,5,8,10,15,20,30,45,60,null],10,'detail'),
-  points('citizenPoints','市民陣営の勝利得点',3),
-  points('wolfPoints','人狼陣営の勝利得点',5),
-  points('teruteruPoints','てるてる陣営の勝利得点',7),
+  toggle('firstAttack','初夜の襲撃'),
+  toggle('firstDivine','初夜占い',{default:true}),
+  toggle('firstWhite','初夜の白出し'),
+  toggle('firstExecution','初日の処刑'),
+  toggle('revote','同数投票時に再投票',{default:true}),
+  toggle('skipTie','同数投票時に処刑スキップ',{default:true}),
+  toggle('revealDead','死亡時の役職公開'),
+  toggle('publicVotes','投票詳細の公開',{default:true}),
+  timeLimit('discussionSeconds','昼の議論時間',{...phaseTiming,default:180}),
+  timeLimit('voteSeconds','昼の投票時間',{...phaseTiming,default:30}),
+  timeLimit('nightSeconds','夜の行動時間',{...phaseTiming,default:60}),
+  timeLimit('resultSeconds','投票結果表示時間',{choices:[3,5,8,10,15,20,30,45,60,null],
+    nullLabel:'制限時間なし',group:'detail'}),
+  integerRange('citizenPoints','市民陣営の勝利得点',{...winPoints,default:3}),
+  integerRange('wolfPoints','人狼陣営の勝利得点',{...winPoints,default:5}),
+  integerRange('teruteruPoints','てるてる陣営の勝利得点',{...winPoints,default:7}),
 ];
 export const WOLF_FIELD_BY_KEY = Object.fromEntries(WOLF_FIELDS.map(field=>[field.key,field]));
 export const WOLF_SWITCHES = Object.fromEntries(WOLF_FIELDS.filter(field=>field.group==='basic').map(({key,label})=>[key,label]));

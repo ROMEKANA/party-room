@@ -1,11 +1,11 @@
+import {integerRange,timeLimit,displayTime} from '../../core/setting-presets.js';
 import {settingChoices,settingDefaults} from '../../core/settings.js';
-import {DEFAULT_TURN_SECONDS,TURN_SECONDS_CHOICES} from '../../core/time-settings.js';
 
 export const FOUR_FIELDS = [
-  {key:'size',label:'盤面サイズ',type:'integer',choices:[6,7,8,9],default:7,group:'basic',format:value=>value+'×'+value},
+  integerRange('size','盤面サイズ',{choices:[6,7,8,9],default:7,format:value=>value+'×'+value}),
   {key:'starter',label:'開始プレイヤー',type:'player',choices:({ids})=>ids,group:'basic'},
-  {key:'seconds',label:'選択制限時間',type:'time',choices:TURN_SECONDS_CHOICES,default:DEFAULT_TURN_SECONDS,unit:'秒',group:'basic'},
-  {key:'dropMs',label:'1コマの落下時間',type:'time',choices:[300,400,500,600,700,800,900,1000],default:500,unit:'ms',group:'detail'},
+  timeLimit('seconds','選択制限時間'),
+  displayTime('dropMs','1コマの落下時間',{choices:[300,400,500,600,700,800,900,1000],default:500}),
 ];
 const stored = FOUR_FIELDS.filter(field=>Object.hasOwn(field,'default'));
 export const FOUR_CHOICES = Object.fromEntries(stored.map(field=>[field.key,settingChoices(field)]));

@@ -1,4 +1,4 @@
-import {TURN_SECONDS_CHOICES} from '../../core/time-settings.js';
+import {enumChoice,playerChoice,timeLimit} from '../../core/setting-presets.js';
 
 export const UNANIMOUS_GAME = 'unanimous-game';
 export const UNANIMOUS_MIN = 2;
@@ -6,11 +6,9 @@ export const UNANIMOUS_MAX = 10;
 export const TEXT_LIMIT = 60;
 export const MODE_LABELS = {match:'全員一致モード',distinct:'バラバラモード'};
 export const UNANIMOUS_FIELDS = [
-  {key:'mode',label:'ゲームモード',type:'enum',choices:Object.keys(MODE_LABELS),
-    default:'match',format:mode=>MODE_LABELS[mode],group:'basic'},
-  {key:'setter',label:'最初のお題決定者',type:'player',choices:({ids})=>[null,...ids],
-    default:null,nullLabel:'ランダム',group:'basic'},
-  {key:'seconds',label:'回答制限時間',type:'time',choices:TURN_SECONDS_CHOICES,default:60,unit:'秒',group:'basic'},
+  enumChoice('mode','ゲームモード',{choices:Object.keys(MODE_LABELS),labels:MODE_LABELS}),
+  playerChoice('setter','最初のお題決定者'),
+  timeLimit('seconds','回答制限時間',{default:60}),
 ];
 
 export function roundText(value,{multiline = false} = {}) {

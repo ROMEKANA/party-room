@@ -56,13 +56,16 @@ test('a separately registered game uses settings, dispatch, projection, history 
   const host = join(room,'Host',100);
   join(room,'Guest',100);
   const send = (type,fields={})=>action(room,host,{
-    type,game:room.game,scope:room.scope,round:room.round?.id ?? null,
+    type,game:room.game,scope:room.scope,hostEpoch:room.hostEpoch,round:room.round?.id ?? null,
     version:room.round?.version ?? 0,...fields,
   },100,servers);
   send('browse',{choice:id});
   send('choose',{choice:id});
   send('settings',{settings:{target:1}});
   assert.deepEqual(room.counterSettings,{target:1});
+  send('resetGameSettings');
+  assert.deepEqual(room.counterSettings,{target:2});
+  send('settings',{settings:{target:1}});
   send('start');
   assert.equal(playing(room,servers),true);
   const projection = visible(room,host.id,100,servers);

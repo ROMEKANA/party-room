@@ -104,7 +104,8 @@ export async function api(request, db, now = Date.now(),games) {
             progressTurn(s,now,games);
           }
           p.last = [...p.last.slice(-31),a.id];
-          return {resetHistory,retentionChanged:a.type === 'commonSettings' && Object.hasOwn(a,'minutes')};
+          return {resetHistory,retentionChanged:a.type === 'resetCommonSettings' ||
+            a.type === 'commonSettings' && Object.hasOwn(a,'minutes')};
         }
       }
       if (isHistory) return {pruneHistory:true};

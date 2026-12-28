@@ -53,6 +53,7 @@ function registerBattle(id,withJobs,storageKey,teamsKey) {
           key === 'bossId' && ids.includes(value));
       },
       apply:(s,patch)=>battleSettings(roster(s).settings,patch,memberIds(s),withJobs),
+      onReset(s) {delete s[teamsKey];},
     },
     startConstraints(s,players) {
       const {settings} = roster(s);

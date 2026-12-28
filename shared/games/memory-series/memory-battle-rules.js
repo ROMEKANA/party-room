@@ -1,19 +1,19 @@
+import {integerRange,timeLimit,toggle,enumChoice,displayTime} from '../../core/setting-presets.js';
 import {settingChoices,settingDefaults} from '../../core/settings.js';
-import {RESULT_DISPLAY_MS_CHOICES,TURN_SECONDS_CHOICES} from '../../core/time-settings.js';
 
 const sizeNames = {4:'小',5:'中',6:'大'};
 export const MEMORY_FIELDS = [
-  {key:'size',label:'盤面サイズ',type:'integer',choices:[4,5,6],default:5,group:'basic',format:v=>sizeNames[v]+'（'+v+'×'+v+'）'},
-  {key:'hp',label:'初期HP',type:'integer',min:50,max:500,step:50,default:100,group:'basic'},
-  {key:'seconds',label:'制限時間',type:'time',choices:TURN_SECONDS_CHOICES,default:30,unit:'秒',nullLabel:'制限なし',group:'basic'},
-  {key:'chain',label:'連続めくり',type:'boolean',default:true,group:'basic'},
-  {key:'traps',label:'トラップ',type:'boolean',default:true,group:'basic'},
-  {key:'trapDamage',label:'トラップダメージ',type:'integer',min:0,max:100,step:10,default:20,group:'basic',
-    visibleWhen:({values,advanced})=>values.traps || advanced},
-  {key:'distribution',label:'カードの出現率',type:'enum',choices:['weighted','uniform'],default:'weighted',group:'detail',format:v=>v==='weighted'?'低ダメージ多め':'均等'},
-  {key:'dealMs',label:'最初の配布',type:'time',choices:[300,450,650,850,1050],default:650,unit:'ms',group:'detail'},
-  {key:'flipMs',label:'めくる・裏に戻す',type:'time',choices:[120,180,240,300,360],default:240,unit:'ms',group:'detail'},
-  {key:'revealMs',label:'2枚目・トラップの結果表示',type:'time',choices:RESULT_DISPLAY_MS_CHOICES,default:1000,unit:'ms',group:'detail'},
+  integerRange('size','盤面サイズ',{choices:[4,5,6],default:5,format:v=>sizeNames[v]+'（'+v+'×'+v+'）'}),
+  integerRange('hp','初期HP',{min:50,max:500,step:50,default:100}),
+  timeLimit('seconds','制限時間',{default:30,nullLabel:'制限なし'}),
+  toggle('chain','連続めくり',{default:true}),
+  toggle('traps','トラップ',{default:true}),
+  integerRange('trapDamage','トラップダメージ',{min:0,max:100,step:10,default:20,
+    visibleWhen:({values,advanced})=>values.traps || advanced}),
+  enumChoice('distribution','カードの出現率',{choices:['weighted','uniform'],group:'detail',labels:{weighted:'低ダメージ多め',uniform:'均等'}}),
+  displayTime('dealMs','最初の配布',{choices:[300,450,650,850,1050],default:650}),
+  displayTime('flipMs','めくる・裏に戻す',{choices:[120,180,240,300,360],default:240}),
+  displayTime('revealMs','2枚目・トラップの結果表示'),
 ];
 export const MEMORY_DEFAULTS = settingDefaults(MEMORY_FIELDS);
 export const ADVANCED_MEMORY_DEFAULTS = {...MEMORY_DEFAULTS,hp:150};

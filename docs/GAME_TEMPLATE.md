@@ -12,6 +12,38 @@
 
 設定は `restoreDeclaredSettings(fields,stored)` で復元し、`checkSettingsPatch(fields,current,patch)` で検証する。画面は登録から `fields` と `read` を返し、標準の設定UIにつなぐ。メタデータ・設定・サーバー・画面を備える最小の実装例は [ナンバークラッシュの登録](../server/games/number-clash/index.js) と [クライアント登録](../web/games/number-clash/index.js)。小規模な模擬ゲームの作業用雛形は [登録の契約テスト](../test/contracts/registered-game.test.js) にある。
 
+## 設定の宣言と初期化
+
+標準設定は `shared/core/setting-presets.js` のファクトリーを第一候補とする。いずれも `(key,label,options = {})` で、永続キーと表示名はゲーム側で指定する。従来のオブジェクト宣言も使える。
+
+| 関数 | 省略時の選択肢と既定値 |
+| --- | --- |
+| `timeLimit` | 共通の秒数と「なし」、10秒 |
+| `displayTime` | 共通の描画時間、1000ms、詳細 |
+| `toggle` | ON、OFFの順、OFF |
+| `integerRange` | 1〜10を1刻み、1 |
+| `enumChoice` | `choices` を指定し、最初の有効な選択肢を既定値にできる |
+| `playerChoice` | `[null,...ids]`、`null` は「ランダム」 |
+| `lives` | 1〜30を1刻み、3 |
+| `percentage` | 0〜100%を10刻み、70% |
+| `cardCount` | 1〜10枚を1刻み、3枚 |
+
+```js
+import {enumChoice,playerChoice,timeLimit,toggle} from '../../core/setting-presets.js';
+
+export const FIELDS = [
+  timeLimit('seconds','回答制限時間'),
+  timeLimit('revealSeconds','公開制限時間',{default:60,choices:[15,30,60,90,120,null]}),
+  enumChoice('mode','モード',{choices:['match','distinct'],labels:{match:'全員一致',distinct:'バラバラ'}}),
+  playerChoice('setter','お題決定者',{nullLabel:'自動'}),
+  toggle('showAuthors','記入者を表示',{default:true,group:'detail'}),
+];
+```
+
+`options` で既定値、選択肢、範囲、単位、グループ、表示・編集条件、検証、`format`・`nullLabel` を指定できる。明示した `choices` が範囲より優先される。動的な選択肢では `default` を選択可能な値にし、設定の読み込み・検証・描画に `ids` など必要な文脈を渡す。選択肢を絞る場合もその文脈で既定値が有効であること。ゲーム固有の特殊設定は既存のカスタムUIで扱う。
+
+初期化は設定登録の `read(state)` を、`state[storageKey]` に保存値がない状態で呼ぶ。登録の `read` は名簿・版・配役なども踏まえた正規の既定値を返す。別の永続設定項目に補助データを保存する場合は、`settings.onReset(state)` でそのゲームの設定だけを初期化する。既存の `onSettingsChanged` は初期化後も呼ばれる。履歴、累計、対戦スナップショットなどは設定と分けて保存する。変更可能な設定がない固定ルールのゲームでは、初期化操作による値の変更はない。
+
 ## ゲームの表示順
 
 ロビーのゲーム切り替え、ゲーム一覧、ゲームルール一覧は、初回追加が古い順に並ぶ共通の `GAME_IDS` を使用する。

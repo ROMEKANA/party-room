@@ -8,7 +8,7 @@ export const HOST_GRACE_MS = 30_000;
 export const HEARTBEAT_MS = 6_000;
 const ROOM_MAX = 10;
 export function initialRoom(games) {
-  const s = {players:[],host:null,round:null,game:null,selectedGame:DEFAULT_GAME_ID,scope:null,common:{...ROOM_DEFAULTS}};
+  const s = {players:[],host:null,hostEpoch:null,round:null,game:null,selectedGame:DEFAULT_GAME_ID,scope:null,common:{...ROOM_DEFAULTS}};
   for (const game of games?.values() ?? []) game.initialize?.(s);
   return s;
 }
@@ -108,6 +108,12 @@ function removeMember(s,p,games) {
   if (!s.round?.ids.includes(p.id)) s.players = s.players.filter(person => person !== p);
 }
 
+export function setHost(s,id) {
+  if (s.host === id) return;
+  s.host = id;
+  s.hostEpoch = crypto.randomUUID();
+}
+
 export function reconcile(s, now,games) {
   for (const p of members(s)) {
     if (isExpired(p,now)) removeMember(s,p,games);
@@ -117,7 +123,7 @@ export function reconcile(s, now,games) {
     if (s.players.length || s.game || s.scope || s.round || s.host || s.selectedGame !== DEFAULT_GAME_ID) resetEmpty(s,games);
     return;
   }
-  if (!members(s).some(p => p.id === s.host)) s.host = connected(s,now)[0]?.id ?? null;
+  if (!members(s).some(p => p.id === s.host)) setHost(s,connected(s,now)[0]?.id ?? null);
   games?.get(s.game)?.onReconcile?.(s,now);
   reconcilePlayerSettings(s,{},games);
 }
@@ -160,7 +166,7 @@ export function join(s, name, now, token, avatarId,games) {
   p.seen = Math.max(p.seen ?? now,now);
   p.left = false;
   p.last = [];
-  s.host ??= id;
+  if (s.host == null) setHost(s,id);
   reconcilePlayerSettings(s,{},games);
   return p;
 }

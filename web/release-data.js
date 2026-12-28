@@ -1,4 +1,4 @@
-import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH} from './games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,GAME_IDS,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH} from './games.js';
 import {VERSION} from './version.js';
 
 const legacyReleases = [
@@ -82,7 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'ゲームの表示順を統一',changes:[
+  {version:VERSION,title:'ゲーム設定と共通設定を初期化できるように',changes:[
+    {description:'対戦中以外、ホストはメニューの「ゲーム設定」から、そのゲームの設定を初期値に戻せます。',gameIds:GAME_IDS},
+    {description:'「共通設定」から、履歴の保存期間と通信猶予を初期値に戻せます。',gameIds:[]},
+  ]},
+  {version:'13.0.1',title:'ゲームの表示順を統一',changes:[
     {description:'ロビーのゲーム切り替え、ゲーム一覧、ゲームルール一覧を、ゲームが最初に追加された順に統一しました。',gameIds:[]},
   ]},
   {version:'13.0.0',title:'「数字波長合わせゲーム」を追加',changes:[
