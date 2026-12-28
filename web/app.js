@@ -18,7 +18,7 @@ let state = null, lastScreen = '', joining = false, inputTestScope;
 const textInput = trackTextInput();
 let activeRegistration, registeredView, registeredMount;
 let roomRoster, swap;
-const panel = dialogs(()=>state,send,(id,game)=>sync.history(id,game),beginSwap,openInputTest);
+const panel = dialogs(()=>state,send,(id,game)=>sync.history(id,game),beginSwap,openInputTest,()=>sync.serverNow());
 const sync = connect((next,previous,fresh) => {
   if (next.scope !== previous?.scope || next.game !== previous?.game || next.me !== previous?.me) discardSounds();
   state = next;

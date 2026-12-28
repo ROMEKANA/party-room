@@ -38,7 +38,7 @@
   background: #f8f8f2;
   box-shadow: 0 -3px 16px #2035272e;
 }
-[data-keyboard-docked] :is([data-keyboard-field],[data-keyboard-submit]) {
+[data-keyboard-docked] :is([data-keyboard-active],[data-keyboard-submit]) {
   position: fixed;
   z-index: 12;
   top: var(--keyboard-control-top);
@@ -46,13 +46,13 @@
   height: var(--keyboard-control-height);
   margin: 0;
 }
-[data-keyboard-docked] [data-keyboard-field] {
+[data-keyboard-docked] [data-keyboard-active] {
   left: calc(var(--keyboard-bar-left) + 6px);
   width: calc(var(--keyboard-bar-width) - 12px);
   padding-block: var(--keyboard-padding);
   font-size: 16px;
 }
-[data-keyboard-docked]:has([data-keyboard-submit]) [data-keyboard-field] {
+[data-keyboard-docked]:has([data-keyboard-submit]) [data-keyboard-active] {
   width: calc(var(--keyboard-bar-width) - var(--keyboard-button-width) - 18px);
 }
 [data-keyboard-docked] [data-keyboard-submit] {

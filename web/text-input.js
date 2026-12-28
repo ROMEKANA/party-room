@@ -20,10 +20,12 @@ export function trackTextInput() {
   const touch = matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const virtualKeyboard = navigator.virtualKeyboard;
   const overlay = document.getElementById('overlay');
-  let frame, field, dock, open = false;
+  let frame, field, dock, dockField, open = false;
 
   function release() {
     if (!dock) return;
+    delete dockField.dataset.keyboardActive;
+    dockField = null;
     delete dock.dataset.keyboardDocked;
     for (const name of ['left','width','bottom','height','reserve']) {
       dock.style.removeProperty('--keyboard-' + name);
@@ -68,6 +70,11 @@ export function trackTextInput() {
     if (!dock) {
       dock = group;
       dock.style.setProperty('--keyboard-reserve',dock.getBoundingClientRect().height + 'px');
+    }
+    if (dockField !== field) {
+      if (dockField) delete dockField.dataset.keyboardActive;
+      dockField = field;
+      dockField.dataset.keyboardActive = '';
       dock.dataset.keyboardDocked = field.matches('textarea') ? 'multiline' : 'single';
     }
     dock.style.setProperty('--keyboard-left',left + 'px');

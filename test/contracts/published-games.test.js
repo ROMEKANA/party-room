@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {harness} from '../../scripts/test-support/online.mjs';
-import {FOUR,GAME_IDS,GAMES,TIER,UNANIMOUS_GAME} from '../../web/games.js';
+import {FOUR,GAME_IDS,GAMES,TIER,UNANIMOUS_GAME,NUMBER_WAVELENGTH} from '../../web/games.js';
 
 test('all published games restore an active round with separate participant and spectator views',async()=>{
   for (const game of GAME_IDS) {
@@ -26,7 +26,7 @@ test('all published games restore an active round with separate participant and 
     assert.equal(started.playing,true,game);
     const current = await h.req('state',null,host.token,{'X-App-Version':'11.1.0'});
     assert.equal(current.status,200,game);
-    if (game === UNANIMOUS_GAME) assert.equal(current.state.round,null,game);
+    if ([UNANIMOUS_GAME,NUMBER_WAVELENGTH].includes(game)) assert.equal(current.state.round,null,game);
     else assert.equal(current.state.round.id,started.round.id,game);
     assert.equal((await host.state()).round.id,started.round.id,game);
     const watching = await observer.state();

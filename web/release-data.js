@@ -1,4 +1,4 @@
-import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME,UNANIMOUS_GAME} from './games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH} from './games.js';
 import {VERSION} from './version.js';
 
 const legacyReleases = [
@@ -82,7 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「全員一致ゲーム」を追加',changes:[
+  {version:VERSION,title:'「数字波長合わせゲーム」を追加',changes:[
+    {description:'2〜10人で協力し、配られた数字を小さい順に公開します。お題モードとテレパシーモードで遊べます。',gameIds:[NUMBER_WAVELENGTH]},
+    {description:'お題を100問収録しました。ラウンドごとの公開順やライフの減少を対戦履歴で確認できます。',gameIds:[NUMBER_WAVELENGTH]},
+  ]},
+  {version:'12.0.0',title:'「全員一致ゲーム」を追加',changes:[
     {description:'2〜10人で、同じ回答をそろえる全員一致モードと、全員が違う回答を目指すバラバラモードで遊べます。',gameIds:[UNANIMOUS_GAME]},
     {description:'全員の回答を一斉に公開し、お題決定者が成功・失敗を判定します。連続成功や成功率、ラウンドごとの履歴を確認できます。',gameIds:[UNANIMOUS_GAME]},
   ]},

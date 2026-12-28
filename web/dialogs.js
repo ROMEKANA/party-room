@@ -12,7 +12,7 @@ import {ROOM_SETTINGS} from '../shared/core/room-settings.js';
 import {playSound} from './sound.js';
 import {canOpenInputTest} from './input-check.js';
 
-export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest) {
+export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serverNow) {
   const overlay = $('overlay'), dialog = $('dialog'), peekButton = $('peek-board');
   let panel = null, lastKey = '', problem = '', tab = 0;
   let historyTimer;
@@ -150,7 +150,10 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest) {
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
       kind==='commonSettings'?[s?.common,s?.host,s?.playing]:null]);
     if (!force && key===lastKey) {
-      if (topicEditor) dialog.querySelector('[data-topic-candidate]').textContent = r.candidate;
+      if (topicEditor) {
+        if (gamePanel.updateTopic) gamePanel.updateTopic(dialog,r);
+        else dialog.querySelector('[data-topic-candidate]').textContent = r.candidate;
+      }
       return;
     }
     const gameListScroll = !force && choosingGame ? dialog.querySelector('.dialog-body')?.scrollTop ?? 0 : 0;
@@ -291,7 +294,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest) {
       }[kind]);
       actions(button('キャンセル',close),button({end:'途中終了',lobby:'ロビーに戻る',leave:'退出'}[kind],()=>done(kind),'primary'));
     } else if (gamePanel) {
-      gamePanel.render({body,s,r,kind,topicAct,drafts,focused,draft,text,actions,close,active,act,done,open,render,tab,dialog,actionRow,selectTab,error,isPeeking:()=>overlay.classList.contains('peeking')});
+      gamePanel.render({liveState:getState,serverNow,sendCurrent:send,body,s,r,kind,topicAct,drafts,focused,draft,text,actions,close,active,act,done,open,render,tab,dialog,actionRow,selectTab,error,isPeeking:()=>overlay.classList.contains('peeking')});
     } else if (kind==='settings' && registration?.settingsView) {
       const view = registration.settingsView;
       if (view.renderTabs) body.append(view.renderTabs(tab,selectTab));
