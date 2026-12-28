@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceFour,resolveFour,startFour,submitFour,winningCells} from '../server/four.js';
-import {FOUR_DEFAULTS} from '../web/four-rules.js';
+import {advanceFour,resolveFour,startFour,submitFour,winningCells} from '../server/games/simultaneous-four/four.js';
+import {FOUR_DEFAULTS} from '../shared/games/simultaneous-four/four-rules.js';
 
 const empty = size => Array.from({length:size},()=>Array(size).fill(null));
 

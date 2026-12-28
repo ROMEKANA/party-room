@@ -1,11 +1,8 @@
-import {COLORS,MODES} from './config.js';
-import {$,board,button,el,fit,progress,resultSummary,showLife,showProgress} from './board.js';
+import {$,button,el} from './core/dom.js';
 import {connect,storedAvatarId,storedName} from './sync.js';
-import {PLAYER_NAME_ERROR,normalizePlayerName,resolveAvatarId,validPlayerName} from './player-profile.js';
+import {PLAYER_NAME_ERROR,normalizePlayerName,resolveAvatarId,validPlayerName} from '../shared/core/player-profile.js';
 import {avatarPicker,renderPlayers,roomPlayer} from './player-display.js';
-import {consensusBoard,consensusCount,consensusOutcome} from './consensus.js';
-import {placementProblem,remainingCards} from './placement.js';
-import {isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,HINT_GAME,NUMBER_CLASH,GAMES,TIER,WEREWOLF,isMemoryBattle} from './games.js';
+import {GAMES} from './games.js';
 import {trackViewport} from './layout.js';
 import {trackComposition,trackTextInput} from './text-input.js';
 import {canOpenInputTest,showInputTest} from './input-check.js';
@@ -13,28 +10,14 @@ import {VERSION} from './version.js';
 import {discardSounds,playSound,prepareSound,PUBLIC_SOUND,RESULT_SOUND,soundEnabled,setSoundEnabled} from './sound.js';
 import {actionSound,isCurrentAction,publicSound} from './game-sounds.js';
 import {lobby} from './party.js';
-import {circlePlay,circleSettings} from './circle.js';
-import {battlePlayerMark,battleSettings,battleUI} from './battle.js';
-import {blackWhiteWarUI,warResult,warSettings} from './black-white-war.js';
-import {hintPlayer,hintScore,hintSettings,hintUI} from './hint-game.js';
-import {numberClashUI,numberSettings} from './number-clash.js';
-import {fourPlayer,fourResult,fourSettings,fourUI} from './four.js';
-import {dialogs,tierSettings} from './dialogs.js';
-import {werewolfUI,wolfPlayer} from './werewolf.js';
-import {memoryBattleUI,memoryPlayer,memoryResult,memorySettings} from './memory-battle.js';
+import {clientGames} from './core/game-registration.js';
+import {registeredScreen} from './core/registered-screen.js';
+import {dialogs} from './dialogs.js';
 
 let state = null, lastScreen = '', joining = false, inputTestScope;
 const textInput = trackTextInput();
-let resultRound, resultPlayer;
-const battle = battleUI();
-const numberClash = numberClashUI();
-const war = blackWhiteWarUI();
-const four = fourUI();
-const hint = hintUI();
-const memory = memoryBattleUI();
-const werewolf = werewolfUI();
+let activeRegistration, registeredView, registeredMount;
 let roomRoster, swap;
-let ownBoardRound, ownCardsHidden = false;
 const panel = dialogs(()=>state,send,(id,game)=>sync.history(id,game),beginSwap,openInputTest);
 const sync = connect((next,previous,fresh) => {
   if (next.scope !== previous?.scope || next.game !== previous?.game || next.me !== previous?.me) discardSounds();
@@ -126,7 +109,6 @@ for (const id of ['settings','rules','menu','roundHistory']) $(id).onclick = ()=
 for (const id of ['brand-version','release-history']) {
   $(id).onclick = event=>panel.open('releaseHistory',{trigger:event.currentTarget.id});
 }
-new ResizeObserver(()=>fit()).observe($('board'));
 trackViewport(document.documentElement,textInput.refresh);
 
 let wakeLock = null, wakeLockPending = false;
@@ -188,26 +170,14 @@ function pickRoomPlayer(id) {
 
 function renderRoomPlayers(s) {
   const {round,game,host,me} = s;
-  const circle = game === CIRCLE && round;
-  const parent = circle ? round.players[round.parent]?.name : round?.parent;
-  const turn = circle ? round.players[round.turn]?.name : round?.turn;
+  const registration = clientGames.get(game);
   const players = s.players.map(player=>{
     const entry = roomPlayer(player,host);
     if (!s.playing || player.spectator) return {...entry,mark:null};
     const {id} = player;
-    if (id === parent) entry.roles.push('親');
-    if (id === turn) entry.roles.push('手番');
     const gamePlayer = s.roundPlayers?.find(p=>p.id === id);
     if (gamePlayer) entry.mark = gamePlayer.mark;
-    if (isBattle(game)) {
-      const fighter = round.players.find(p=>p.id === id);
-      if (fighter) entry.mark = battlePlayerMark(round,fighter);
-    } else if (game===WEREWOLF) {
-      const shown = wolfPlayer(entry,round);
-      return shown.dead ? {...shown,roles:[...entry.roles,'死亡']} : shown;
-    } else if (isMemoryBattle(game)) return memoryPlayer(entry,round);
-    else if (game===FOUR) return fourPlayer(entry,round.pieces,round.order);
-    else if (game===HINT_GAME) return hintPlayer(entry,round);
+    if (registration) return registration.player?.(entry,s) ?? entry;
     return entry;
   });
   const key = JSON.stringify([players,me,host,swap?.id]);
@@ -226,7 +196,7 @@ function renderRoomPlayers(s) {
 function partyActions({me,host,playing,round,startProblem,game},send) {
   if (me !== host || playing) return null;
   const actions = el('div','party-actions');
-  const start = button(round ? (game === HINT_GAME ? '続ける' : 'もう一度遊ぶ') : 'ゲーム開始',()=>send('start'),'primary');
+  const start = button(round ? (clientGames.get(game)?.resultButton ?? 'もう一度遊ぶ') : 'ゲーム開始',()=>send('start'),'primary');
   start.disabled = Boolean(startProblem);
   actions.append(start);
   if (round) actions.append(button('設定に戻る',()=>send('backSettings')));
@@ -260,35 +230,24 @@ function render() {
     testScreen.replaceChildren();
   }
   const r = state?.round;
-  if (ownBoardRound !== r?.id) {
-    ownBoardRound = r?.id;
-    ownCardsHidden = false;
-  }
   $('entrance').hidden = Boolean(state);
   $('entrance-actions').hidden = Boolean(state);
   $('nav').hidden = $('players').hidden = !state || testingInput;
-  const tierBoard = Boolean(state?.game === TIER && r);
-  for (const id of ['intro','board','deck']) $(id).hidden = !tierBoard;
-  $('party').hidden = !state || tierBoard || testingInput;
+  const registration = clientGames.get(state?.game);
+  const roomBoard = Boolean(registration?.screen?.roomBoard && r);
+  for (const region of document.querySelectorAll('[data-room-board]')) region.hidden = !roomBoard;
+  $('party').hidden = !state || roomBoard || testingInput;
   $('rules').hidden = $('settings').hidden = !state?.game;
-  app.classList.toggle('party-layout',Boolean(state && !tierBoard));
-  const battleGame = isBattle(state?.game);
-  if (!battleGame || !r) battle.reset();
-  const numberGame = state?.game === NUMBER_CLASH;
-  if (!numberGame || !r) numberClash.reset();
-  const hintGame = state?.game === HINT_GAME;
-  if (!hintGame || !r) hint.reset();
-  const warGame = state?.game === BLACK_WHITE_WAR;
-  if (!warGame || !state?.playing) war.reset();
-  const fourGame = state?.game === FOUR;
-  const memoryGame = isMemoryBattle(state?.game);
-  const memoryBoard = memoryGame && r && (state.playing || r.finalBoard);
-  if (!memoryBoard) memory.reset();
-  const wolfGame = state?.game === WEREWOLF;
-  document.documentElement.classList.toggle('wolf-game',wolfGame);
-  document.documentElement.classList.toggle('wolf-night',wolfGame && r?.phase==='night');
-  if (!wolfGame) werewolf.reset();
-  if (!fourGame || !state?.playing) four.reset();
+  app.classList.toggle('party-layout',Boolean(state && !roomBoard));
+  if (registration !== activeRegistration) {
+    activeRegistration?.appearance?.(document.documentElement,null);
+    registeredView?.reset?.();
+    registeredView?.dispose?.();
+    activeRegistration = registration;
+    registeredView = registration?.create({getState:()=>state,send,panel,notice});
+    registeredMount = null;
+  }
+  registration?.appearance?.(document.documentElement,state);
   if (swap && (!state || swap.scope!==state.scope || state.me!==state.host || state.playing ||
       !state.players.some(p=>p.id===swap.id))) endSwap();
   if (!state) {
@@ -302,303 +261,37 @@ function render() {
     return;
   }
   const s = state;
-  const watching = s.players.find(p=>p.id===s.me)?.spectator;
   renderRoomPlayers(s);
-  if (wolfGame) {
-    lastScreen = '';
+  if (roomBoard) {
+    registeredView.renderBoard(s);
+    panel.render();
+    return;
+  }
+  if (registration) {
     const root = $('party');
-    root.className = 'game-layout party-screen wolf-screen';
-    werewolf.render(root,s,send,sync.serverNow,panel.open);
-    panel.render();
-    return;
-  }
-  if (hintGame && r) {
+    const viewKey = JSON.stringify([s.scope,r?.id]);
     const key = JSON.stringify(s);
     if (key !== lastScreen) {
+      if (viewKey !== registeredMount) {
+        registeredView.reset?.();
+        root.replaceChildren();
+        registeredMount = viewKey;
+      }
       lastScreen = key;
-      const root = $('party');
-      root.className = 'game-layout party-screen hint-screen';
-      hint.render(root,s,send,sync.serverNow,panel.open,partyActions);
+      registeredScreen(root,s,GAMES[s.game].title,registration,registeredView,{
+        send,serverNow:sync.serverNow,readState:()=>state,controls:partyActions,open:panel.open,
+      });
     }
     panel.render();
     return;
   }
-  if (!tierBoard) {
-    const key = JSON.stringify(s);
-    if (key !== lastScreen) {
-      lastScreen = key;
-      const root = $('party');
-      if (memoryBoard) {
-        root.className = 'game-layout party-screen memory-screen';
-        if (root.dataset.memoryMatch !== r.id) root.replaceChildren();
-        root.dataset.memoryMatch = r.id;
-        memory.render(root,s,send,sync.serverNow,partyActions);
-        panel.render();
-        return;
-      }
-      if (fourGame && s.playing) {
-        root.className = 'game-layout party-screen four-screen';
-        if (root.dataset.fourMatch !== r.id) root.replaceChildren();
-        root.dataset.fourMatch = r.id;
-        four.render(root,s,send,sync.serverNow);
-        panel.render();
-        return;
-      }
-      if (warGame && s.playing) {
-        root.className = 'game-layout party-screen war-screen';
-        if (root.dataset.warMatch !== r.id) root.replaceChildren();
-        root.dataset.warMatch = r.id;
-        war.render(root,s,send,sync.serverNow);
-        panel.render();
-        return;
-      }
-      if (numberGame && s.playing) {
-        root.className = 'game-layout party-screen number-screen';
-        if (root.dataset.numberMatch !== r.id) root.replaceChildren();
-        root.dataset.numberMatch = r.id;
-        numberClash.render(root,s,send,sync.serverNow);
-        panel.render();
-        return;
-      }
-      delete root.dataset.warMatch;
-      delete root.dataset.numberMatch;
-      delete root.dataset.fourMatch;
-      delete root.dataset.memoryMatch;
-      root.replaceChildren();
-      const roundClass = battleGame?'battle-screen':numberGame?'number-results':warGame?'war-results':fourGame?'four-results':memoryGame?'memory-results':'circle-screen';
-      root.className = 'game-layout party-screen '+(!s.game?'lobby-screen':r?roundClass:'setup-screen');
-      if (!s.game) lobby(root,s,send,(...args)=>panel.open(...args));
-      else {
-        const host = s.me===s.host;
-        const title = el('h1','party-title',GAMES[s.game].title);
-        if (watching) title.append(el('span','spectator-status','観戦中'));
-        if (!r || (!battleGame && !fourGame) || watching) root.append(title);
-        if (battleGame) {
-          if (r) battle.render(root,s,send,sync.serverNow,panel.open);
-          else battleSettings(root,s,send);
-        } else if (hintGame) {
-          root.prepend(hintScore(s.hintScore));
-          hintSettings(root,s,send);
-        } else if (warGame) {
-          if (r) warResult(root,r);
-          else warSettings(root,s,send);
-        } else if (numberGame) {
-          if (r) numberClash.render(root,s,send,sync.serverNow);
-          else numberSettings(root,s,send);
-        } else if (fourGame) {
-          if (r) fourResult(root,r,s.roundPlayers);
-          else fourSettings(root,s,send);
-        } else if (memoryGame) {
-          if (r) memoryResult(root,r);
-          else memorySettings(root,s,send);
-        } else if (r) circlePlay(root,r,send,host);
-        else if (s.game===CIRCLE) circleSettings(root,s);
-        else {
-          const settings = el('div','setup-columns');
-          const columns = [el('section','setup-fields'),el('section','setup-fields')];
-          columns.forEach((column,index)=>tierSettings(column,s,index,null,
-            patch=>send('settings',{settings:patch})));
-          settings.append(...columns);
-          root.append(settings);
-        }
-        const actions = partyActions(s,send);
-        if (actions) root.append(actions);
-        else if (!r && !host) root.append(el('p','deck-message',s.startProblem || 'ホストがゲームを開始します。'));
-      }
-    }
-    panel.render();
-    return;
-  }
-  const consensusResult = r?.mode===4 && r.phase==='result';
-  if (consensusResult && resultRound!==r.id) {
-    resultRound = r.id;
-    resultPlayer = r.players.find(p=>p.id===s.me)?.id ?? r.players[0].id;
-  }
-  const ownBoard = r?.mode===4 && (r.final || (consensusResult && resultPlayer===s.me));
-  const hideCards = Boolean(ownBoard && ownCardsHidden);
-  $('board').classList.toggle('cards-hidden',hideCards);
-  const key = JSON.stringify([s,consensusResult ? resultPlayer : null,hideCards]);
-  if (lastScreen !== key) {
+  const key = JSON.stringify(s);
+  if (key !== lastScreen) {
     lastScreen = key;
-    const picker = $('tier-result-picker');
-    picker.hidden = !consensusResult;
-    if (consensusResult) tierResultPicker(picker,r);
-    board(consensusResult ? {...s,round:{...r,cards:consensusBoard(r,resultPlayer)}} : s,card=>{
-      const live = state.round;
-      if (live?.mode===2 && live.canPlace && live.cards.some(c=>c.id===card.id&&c.placed)) {
-        send('select',{card:card.id},live);
-      } else if (live?.mode===4 && live.canPlace) panel.open('move',{card});
-      else panel.open('preview',{card});
-    });
-    $('board-title').textContent = r?.topic || (r?.mode===3 && r.phase!=='topic' ? 'お題は？' : MODES[s.settings.mode]);
-    $('board-title').title = r?.topic ?? '';
-    $('progress-bar').parentElement.hidden = Boolean(consensusResult);
-    if (consensusResult) $('progress').textContent = consensusCount(r);
-    else if (r?.mode===4) {
-      const input = r.phase==='input';
-      const rest = input ? r.inputRemaining : r.remaining;
-      const total = input ? r.cardsPerPlayer : r.total;
-      $('progress').textContent = rest==null ? '' : `残り ${rest} / ${total} 枚`;
-      $('progress-bar').style.width = rest==null ? '0%' : (1-rest/total)*100+'%';
-    } else if (r) {
-      const count = progress(r);
-      showProgress(count,r.total,$('progress'),$('progress-bar'));
-      if (r.mode===2 && r.phase==='placement') {
-        $('progress').textContent = '残り '+remainingCards(r.total,count)+' / '+r.total+' 枚';
-      }
-    } else {
-      $('progress').textContent = `${s.players.filter(p=>p.online).length} / 10 人`;
-      $('progress-bar').style.width = '0%';
-    }
-    showLife(r,$('life'));
-    $('phase-label').textContent = (watching?'観戦中 · ':'')+({
-      topic:'お題決め',input:'カード入力',placement:'Tierを選択',vote:'投票中',
-      turnResult:'カード判定',attemptResult:'回答判定',oral:'お題の推理',result:'ラウンド結果',
-    }[r?.phase] ?? '参加者を待っています');
-    deck(s,ownBoard,hideCards);
+    const root = $('party');
+    root.replaceChildren();
+    root.className = 'game-layout party-screen lobby-screen';
+    lobby(root,s,send,panel.open);
   }
   panel.render();
 }
-function tierResultPicker(root,round) {
-  const index = round.players.findIndex(player=>player.id===resultPlayer);
-  const choose = (id,focusIndex)=>{
-    resultPlayer = id;
-    render();
-    root.children[focusIndex].focus({preventScroll:true});
-  };
-  const step = (offset,focusIndex,label,symbol)=>{
-    const next = button(symbol,()=>{
-      choose(round.players[(index+offset+round.players.length)%round.players.length].id,focusIndex);
-    });
-    next.setAttribute('aria-label',label);
-    return next;
-  };
-  const people = el('select');
-  people.setAttribute('aria-label','表示するTier表');
-  for (const {id} of round.players) {
-    const option = el('option','',id+'のTier表');
-    option.value = id;
-    option.selected = id === resultPlayer;
-    people.append(option);
-  }
-  people.onchange = ()=>choose(people.value,1);
-  root.replaceChildren(step(-1,0,'前のTier表','‹'),people,step(1,2,'次のTier表','›'));
-}
-
-function deck(s,ownBoard,hideCards) {
-  const r = s.round, host = s.host===s.me, area = $('current'), choices = $('choices');
-  const prior = area.querySelector('.hero-card')?.dataset.card;
-  area.replaceChildren();
-  choices.replaceChildren();
-  choices.style.setProperty('--tier-count',s.tiers.length);
-  const label = value => {$('deck-label').textContent = value;};
-  const line = value => area.append(el('p','deck-message',value));
-  const add = (name,cb,kind='control') => {
-    const control = button(name,cb,kind);
-    choices.append(control);
-    choices.classList.add('actions');
-    return control;
-  };
-  const act = (type,fields={})=>send(type,fields,r);
-  const fullBoard = (r?.mode===2 || r?.mode===4) &&
-    (['attemptResult','result'].includes(r.phase) || (r.phase==='placement' && r.cards.filter(c=>c.placed).length===r.total));
-  $('deck').classList.toggle('full-board',fullBoard);
-  const toggleOwnBoard = () => {
-    const control = add(hideCards?'自分のTier表を表示':'自分のTier表を非表示',()=>{
-      ownCardsHidden = !ownCardsHidden;
-      render();
-      $('toggle-own-board').focus({preventScroll:true});
-    },'primary');
-    control.id = 'toggle-own-board';
-  };
-  const nextRound = () => {
-    if (host) {
-      add('もう一度遊ぶ',()=>act('start'),'primary').disabled=Boolean(s.startProblem);
-      add('設定に戻る',()=>act('backSettings'));
-      add('ロビーに戻る',()=>act('lobby'));
-    }
-  };
-  choices.classList.remove('actions');
-  area.classList.toggle('has-card',Boolean(r?.current && ['placement','vote'].includes(r.phase)));
-  if (!r) {
-    label('待機中');
-    line(s.startProblem || (host?'準備ができたらゲームを開始できます。':'ホストがゲームを開始します。'));
-    if (host) add('ゲーム開始',()=>act('start'),'primary').disabled=Boolean(s.startProblem);
-  } else if (r.phase==='topic') {
-    label('お題');
-    line(r.setter+'さんがお題を選んでいます。');
-  } else if (r.phase==='input') {
-    label('単語を準備中');
-    line(r.mode===1 ? r.turn+'さんが入力中です。' : r.mode===4
-      ? '全員のカードがそろうまでお待ちください。' : '子が秘密Tierに沿って単語を入力しています。');
-    if (r.mode===4 && r.ownCards?.length) add('自分の投稿を確認・修正',()=>panel.open('ownCards'));
-  } else if (r.phase==='placement' || r.phase==='vote') {
-    if (r.mode===4 && r.final) {
-      label('提出完了');
-      line('ほかのプレイヤーを待っています。');
-      toggleOwnBoard();
-      return;
-    }
-    if (r.mode===4 && !r.canPlace) {
-      label('Tier表を作成中');
-      line('参加者がそれぞれのTier表を作っています。');
-      return;
-    }
-    label(r.phase==='vote'?'仮配置を投票中':r.mode===2?'親がカードを配置':'このカードは、どのTier？');
-    if (r.current) {
-      const hero = button(r.current.word,()=>panel.open('preview',{card:r.current}),'hero-card');
-      hero.dataset.card = r.current.id;
-      if (prior===r.current.id) hero.style.animation='none';
-      area.append(hero);
-    } else line('すべてのカードを配置しました。');
-    if (r.feedback?.rejected) label('候補は否決されました。別のTierを提案できます。');
-    if (r.canPlace && r.current) {
-      for (const tier of s.tiers) {
-        const b = button(tier,()=>{
-          act(r.mode===1?'propose':'place',{tier,card:r.current.id});
-        },'choice');
-        b.style.setProperty('--tier',COLORS[tier]);
-        b.setAttribute('aria-label',tier+'に配置');
-        b.disabled = r.excluded.includes(tier);
-        choices.append(b);
-      }
-    }
-    if (r.canSubmit) add(r.mode===4?'最終確定':'回答を提出',()=>{
-      const issue = placementProblem(s.tiers,r.cards.filter(card=>card.placed).map(card=>card.placed),r.total);
-      if (issue) notice(issue);
-      else panel.open('submit');
-    },'primary');
-  } else if (r.phase==='turnResult') {
-    const f=r.feedback;
-    label(f.correct?'正解！':'不正解');
-    line(f.word+' · 提案 '+f.tier+(f.answer?' ／ 正解 '+f.answer:' ／ 同じカードで再挑戦'));
-    if (host) add(r.fixed===r.total?'結果へ':f.answer?'次へ':'再挑戦',()=>act('next'),'primary');
-  } else if (r.phase==='attemptResult') {
-    label(r.target==null?'回答の判定':'目標正答率に届きませんでした');
-    line(r.target==null ? `正解は ${r.feedback.score} / ${r.total} 枚 · 提出 ${r.attempts} 回`
-      : resultSummary({...r,correctCount:r.feedback.score}));
-    if (host) add(r.feedback.done?'結果へ':'再挑戦',()=>act('next'),'primary');
-  } else if (r.phase==='oral') {
-    label('口頭で回答');
-    line(r.parent+'さんがTier表からお題を当てます。');
-    if (r.canJudge) add('正誤を判定',()=>panel.open('judge'),'primary');
-  } else if (r.phase==='result') {
-    label(r.mode===4 ? consensusOutcome(r.result) : r.result.win?'クリア！':'ラウンド終了 · 失敗');
-    if (r.mode!==4) line(resultSummary({...r,correctCount:r.feedback?.score}));
-    if (r.mode!==4) {
-      const players = el('ul','tier-result-scores');
-      players.setAttribute('aria-label','対戦時の参加者');
-      for (const {id} of s.roundPlayers) {
-        const points = r.scores ? ' '+(r.scores[id] ?? 0)+'点' : '';
-        const role = id===r.parent ? '（親）' : '';
-        players.append(el('li','',id+role+points));
-      }
-      area.append(players);
-    }
-    if (r.mode===1 && r.history.length) add('誤答の詳細',()=>panel.open('history'));
-    if (host && s.startProblem) line(s.startProblem);
-    if (ownBoard) toggleOwnBoard();
-    nextRound();
-  }
-}
-render();

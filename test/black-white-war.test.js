@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceWar,compareWarCards,startWar,submitWarCard,warOutcome,warView} from '../server/black-white-war.js';
-import {WAR_CARDS,WAR_DEFAULTS,warColor} from '../web/black-white-war-rules.js';
+import {advanceWar,compareWarCards,startWar,submitWarCard,warOutcome,warView} from '../server/games/black-white-war/black-white-war.js';
+import {WAR_CARDS,WAR_DEFAULTS,warColor} from '../shared/games/black-white-war/black-white-war-rules.js';
 import {publicSound} from '../web/game-sounds.js';
 import {BLACK_WHITE_WAR} from '../web/games.js';
 

@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {GAME_IDS} from '../web/games.js';
-import {historyRegistry} from '../web/history-registry.js';
-import {historyHandlers as server} from '../server/history-handlers.js';
+import {historyRegistry} from '../shared/core/history-registry.js';
+import {serverGames} from '../server/entry.js';
 import {snapshot} from '../server/history.js';
 
 test('all published games register history on the server and client',async()=>{
   globalThis.document = globalThis.window = {addEventListener() {}};
   try {
     const {historyHandlers:client} = await import('../web/history-handlers.js');
+    const server = historyRegistry([...serverGames].map(([id,game])=>[id,game.history]));
     for (const registry of [server,client]) {
       assert.deepEqual([...registry.keys()].sort(),[...GAME_IDS].sort());
     }

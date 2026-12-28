@@ -1,4 +1,4 @@
-import {TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
+import {TURN_GRACE_DEFAULTS} from '../shared/core/time-settings.js';
 import {requireGame} from './room.js';
 
 export function turnGrace({readyMs,graceMs} = TURN_GRACE_DEFAULTS) {

@@ -1,9 +1,8 @@
+import {clientGames} from './core/game-registration.js';
 import {VERSION,newerVersion} from './version.js';
-import {isAvatarId} from './player-profile.js';
-import {HINT_GAME,WEREWOLF} from './games.js';
+import {isAvatarId} from '../shared/core/player-profile.js';
 import {readStorage,writeStorage} from './storage.js';
 
-const WOLF_RECOVERY = 'party-room-wolf-recovery:';
 const TOKEN = 'tier-studio-session';
 const NAME = 'tier-studio-name';
 const AVATAR = 'party-room-avatar';
@@ -12,10 +11,6 @@ const MAX_AUDIBLE_RTT_MS = 1200;
 const device = 'localStorage', session = 'sessionStorage';
 export const storedName = () => readStorage(device,NAME) ?? '';
 export const storedAvatarId = () => readStorage(device,AVATAR);
-function wolfRecovery(name) {
-  try { return JSON.parse(readStorage(device,WOLF_RECOVERY+name)); } catch { return null; }
-}
-
 const makeId = () => globalThis.crypto.randomUUID?.() ??
   '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c =>
     (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c)/4)))).toString(16));
@@ -73,12 +68,7 @@ export function connect(onState,onError,onClose,onUpdate) {
         online = data.online;
         const old = state;
         state = data.state;
-        if (token && (state.game===WEREWOLF || state.game===HINT_GAME) && (!state.round || state.round.participant)) {
-          const round = state.round?.id ?? null;
-          if (data.wolfRecovery || wolfRecovery(state.me)?.round!==round) {
-            writeStorage(device,WOLF_RECOVERY+state.me,JSON.stringify({round,key:data.wolfRecovery ?? token}));
-          }
-        }
+        if (token) clientGames.get(state.game)?.recovery?.remember(state,data,token);
         onState(state,old,fresh);
       } else if (data.unchanged && failures) onState(state,state,false);
     }
@@ -118,7 +108,7 @@ export function connect(onState,onError,onClose,onUpdate) {
   }
   async function join(name, avatarId, automatic = false) {
     if (!automatic && available()) throw Object.assign(new Error('アプリを更新してください。'),{code:'updateRequired'});
-    const key = wolfRecovery(name)?.key ?? (automatic?token:null);
+    const key = [...clientGames.values()].map(game=>game.recovery?.key(name)).find(Boolean) ?? (automatic?token:null);
     const data = await request('join',{name,avatarId},key);
     generation++;
     revision = at = -1;
@@ -176,7 +166,8 @@ export function connect(onState,onError,onClose,onUpdate) {
       }
     },
     async send(type,fields = {},base = state?.round) {
-      const independentMove = ['battleMove','fourColumn','memoryCard','numberCard','warCard','hintSubmit','hintAnswer'].includes(type);
+      const operation = clientGames.get(state?.game)?.operations?.[type];
+      const independentMove = Boolean(operation?.independent);
       if (!token || (!independentMove && pending) || (available() && !state?.playing && type !== 'leave')) return false;
       const g = generation, epoch = visibilityEpoch;
       if (!independentMove) pending = true;
@@ -198,7 +189,7 @@ export function connect(onState,onError,onClose,onUpdate) {
       } catch (error) {
         if (g !== generation) return false;
         if (error.code === 'disconnected') stop(error.message);
-        else if (independentMove && ['battleClosed','fourClosed','memoryClosed','numberClosed','warClosed','hintClosed','stale'].includes(error.code)) schedule(0);
+        else if (independentMove && ['stale',operation?.closedCode].includes(error.code)) schedule(0);
         else if (error.code === 'updateRequired' || error.code === 'stale') {
           onError(error.message,false);
           schedule(0);

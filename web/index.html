@@ -9,13 +9,14 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png" sizes="180x180">
 <link rel="icon" href="./favicon.png" type="image/png" sizes="32x32">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./styles/style.css">
+<link rel="stylesheet" href="./games/number-clash/style.css">
 <link rel="stylesheet" href="./advanced-memory-art.css">
-<link rel="stylesheet" href="./layout.css">
-<link rel="stylesheet" href="./black-white-war.css">
-<link rel="stylesheet" href="./hint-game.css">
-<link rel="stylesheet" href="./text-input.css">
-<link rel="stylesheet" href="./touch.css"></head>
+<link rel="stylesheet" href="./styles/layout.css">
+<link rel="stylesheet" href="./games/black-white-war/black-white-war.css">
+<link rel="stylesheet" href="./games/hint-game/hint-game.css">
+<link rel="stylesheet" href="./styles/text-input.css">
+<link rel="stylesheet" href="./styles/touch.css"></head>
 <body><main class="app">
   <header>
     <div class="brand"><span>いつでも<wbr>パーティールーム</span> <button id="brand-version" class="brand-version" type="button" aria-label="アップデート情報を開く" aria-haspopup="dialog"></button></div>
@@ -50,14 +51,14 @@
   <section id="players" class="players" aria-label="プレイヤー" hidden></section>
   <section id="input-test" class="game-layout input-test" aria-label="入力テスト" hidden></section>
   <section id="party" class="game-layout party-screen" hidden></section>
-  <section id="intro" class="intro" hidden>
+  <section id="intro" data-room-board class="intro" hidden>
     <div class="title-line"><h1 id="board-title"></h1><span id="life" class="pill"></span></div>
     <div class="subline"><span id="phase-label"></span><span id="progress"></span></div>
     <div class="progress-track"><div id="progress-bar"></div></div>
     <div id="tier-result-picker" class="tier-result-picker" hidden></div>
   </section>
-  <section id="board" class="game-fill board" aria-label="ティア表" hidden></section>
-  <section id="deck" class="game-footer deck" aria-label="現在の操作" hidden>
+  <section id="board" data-room-board class="game-fill board" aria-label="ティア表" hidden></section>
+  <section id="deck" data-room-board class="game-footer deck" aria-label="現在の操作" hidden>
     <div class="deck-top" id="deck-label"></div>
     <div id="current" class="current"></div>
     <div id="choices" class="choices" aria-label="Tierを選択"></div>

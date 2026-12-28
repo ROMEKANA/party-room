@@ -1,5 +1,5 @@
-import {button,el} from './board.js';
-import {PLAYER_AVATARS,resolveAvatarId} from './player-profile.js';
+import {button,el} from './core/dom.js';
+import {PLAYER_AVATARS,resolveAvatarId} from '../shared/core/player-profile.js';
 
 const MARKS = {
   good:['👍','Good'], bad:['👎','Bad'], done:['✓','行動済み'],

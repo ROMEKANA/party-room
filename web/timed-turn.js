@@ -1,4 +1,4 @@
-import {el} from './board.js';
+import {el} from './core/dom.js';
 
 export const turnIsOpen = (round,now) => ['prepare','select'].includes(round.phase) &&
   now >= round.startsAt && (round.endsAt === null || now < round.endsAt);

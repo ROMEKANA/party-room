@@ -82,7 +82,10 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'スマートフォンの文字入力を改善',changes:[
+  {version:VERSION,title:'開発基盤の整理',changes:[
+    {description:'全11ゲームの設定や進行を支える内部構成を整理しました。',gameIds:[]},
+  ]},
+  {version:'11.1.0',title:'スマートフォンの文字入力を改善',changes:[
     {description:'ソフトウェアキーボードを開くと、編集中の入力欄と確定ボタンがキーボードのすぐ上に移動します。',gameIds:[TIER,HINT_GAME]},
     {description:'ホストはロビーのメニューの「入力テスト」から、1人で入力の動作を試せます。',gameIds:[]},
   ]},

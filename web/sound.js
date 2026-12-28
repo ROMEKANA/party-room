@@ -60,16 +60,16 @@ export function setSoundEnabled(next) {
   writeStorage('localStorage',STORAGE_KEY,String(enabled));
 }
 
-document.addEventListener('visibilitychange',discardSounds);
-window.addEventListener('pagehide',discardSounds);
-window.addEventListener('offline',discardSounds);
+globalThis.document?.addEventListener('visibilitychange',discardSounds);
+globalThis.window?.addEventListener('pagehide',discardSounds);
+globalThis.window?.addEventListener('offline',discardSounds);
 
 function unlockSound(event) {
   if (!event.isTrusted || !enabled || document.hidden) return;
   try { soundContext(true); } catch {}
 }
-document.addEventListener('pointerup',unlockSound,{capture:true,passive:true});
-document.addEventListener('keydown',unlockSound,{capture:true});
+globalThis.document?.addEventListener('pointerup',unlockSound,{capture:true,passive:true});
+globalThis.document?.addEventListener('keydown',unlockSound,{capture:true});
 
 function soundContext(userGesture) {
   if (context?.state === 'running' || !userGesture) return context;

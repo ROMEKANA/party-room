@@ -1,7 +1,8 @@
 import {createServer} from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync,mkdirSync} from 'node:fs';
-import {api} from '../server/api.js';
+import {webAssets} from './web-assets.mjs';
+import {api} from '../server/entry.js';
 import {staticResponse} from '../server/assets.js';
 
 mkdirSync('.dev',{recursive:true});
@@ -50,8 +51,8 @@ const db = {
     return {...query([]),bind:(...args)=>query(args)};
   },
 };
-const assets = Object.fromEntries(readdirSync('web').map(name => [
-  name, () => readFileSync(new URL('../web/'+name,import.meta.url)),
+const assets = Object.fromEntries([...(await webAssets())].map(([url,{file}]) => [
+  url, () => readFileSync(new URL('../'+file,import.meta.url)),
 ]));
 const port = Number(process.env.PORT ?? process.argv[process.argv.indexOf('--port')+1]) || 4173;
 const server = createServer(async (incoming,outgoing) => {

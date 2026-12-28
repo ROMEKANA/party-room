@@ -1,13 +1,15 @@
-import {WOLF_MIN,WOLF_MAX} from './werewolf-rules.js';
-import {HINT_MIN_PLAYERS} from './hint-rules.js';
+import {NUMBER_CLASH as numberClashId,NUMBER_CLASH_META} from '../shared/games/number-clash/metadata.js';
+import {WOLF_MIN,WOLF_MAX} from '../shared/games/werewolf/werewolf-rules.js';
+import {HINT_MIN_PLAYERS} from '../shared/games/hint-game/hint-rules.js';
 
 export const WEREWOLF = 'werewolf';
 export const TIER = 'tier';
+export const DEFAULT_GAME_ID = TIER;
 export const CIRCLE = 'circle-cross';
 export const BATTLE = 'unknown-battle';
 export const JOB_BATTLE = 'job-battle';
 export const BLACK_WHITE_WAR = 'black-white-war';
-export const NUMBER_CLASH = 'number-clash';
+export const NUMBER_CLASH = numberClashId;
 export const MEMORY_BATTLE = 'memory-battle';
 export const ADVANCED_MEMORY_BATTLE = 'advanced-memory-battle';
 export const isMemoryBattle = game => game === MEMORY_BATTLE || game === ADVANCED_MEMORY_BATTLE;
@@ -19,7 +21,7 @@ export const GAMES = {
   [CIRCLE]: {title:'Circle & Cross', min:2, max:6},
   [BATTLE]: {title:'名前の知らないあのゲーム', min:2, max:10, modeMax:{boss:4}},
   [JOB_BATTLE]: {title:'真・名前の知らないあのゲーム', min:2, max:10},
-  [NUMBER_CLASH]: {title:'ナンバークラッシュ', min:2, max:6},
+  [NUMBER_CLASH]: NUMBER_CLASH_META,
   [WEREWOLF]: {title:'人狼ゲーム', min:WOLF_MIN, max:WOLF_MAX},
   [FOUR]: {title:'せーので四目', min:2, max:4},
   [MEMORY_BATTLE]: {title:'バトル神経衰弱', min:2, max:10},
@@ -28,5 +30,3 @@ export const GAMES = {
   [HINT_GAME]: {title:'ヒントかぶっちゃだめよ', min:HINT_MIN_PLAYERS, max:10},
 };
 export const GAME_IDS = Object.keys(GAMES);
-export const HISTORY_MINUTES = [30,60,120,180,300,1440];
-export const DEFAULT_HISTORY_MINUTES = 120;

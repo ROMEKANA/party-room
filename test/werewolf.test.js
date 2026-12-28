@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {actWerewolf,advanceWerewolf,applyWolfPoints,startWerewolf,werewolfView,wolfSettings,wolfStartProblem,wolfWinner} from '../server/werewolf.js';
-import {WOLF_ROLES} from '../web/werewolf-rules.js';
+import {actWerewolf,advanceWerewolf,applyWolfPoints,startWerewolf,werewolfView,wolfSettings,wolfStartProblem,wolfWinner} from '../server/games/werewolf/werewolf.js';
+import {WOLF_ROLES} from '../shared/games/werewolf/werewolf-rules.js';
 
 const grace = {readyMs:500,graceMs:400};
 const start = (roles,patch = {})=>{

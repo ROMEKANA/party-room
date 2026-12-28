@@ -1,4 +1,4 @@
-import {button,el} from './board.js';
+import {button,el} from './core/dom.js';
 import {trackComposition} from './text-input.js';
 
 export function canOpenInputTest(state) {

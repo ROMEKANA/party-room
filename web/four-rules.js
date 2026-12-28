@@ -1,18 +1,1 @@
-import {DEFAULT_TURN_SECONDS,TURN_SECONDS_CHOICES} from './time-settings.js';
-
-export const FOUR_CHOICES = {
-  size:[6,7,8,9],
-  seconds:TURN_SECONDS_CHOICES,
-  dropMs:[300,400,500,600,700,800,900,1000],
-};
-
-export const FOUR_DEFAULTS = {
-  size:7, seconds:DEFAULT_TURN_SECONDS, dropMs:500,
-};
-
-export const FOUR_COLORS = {
-  blue:{label:'青',color:'#175bcc',ink:'#fff'},
-  red:{label:'赤',color:'#d12d47',ink:'#fff'},
-  green:{label:'緑',color:'#11804d',ink:'#fff'},
-  yellow:{label:'黄',color:'#ffcf32',ink:'#242006'},
-};
+export * from './shared/games/simultaneous-four/four-rules.js';

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {battleView,selectBattleJob,resolveBattleTurn,startBattle,submitBattleMove} from '../server/battle.js';
-import {BATTLE_DEFAULTS,actionTargets,availableActions,canUseAction} from '../web/battle-rules.js';
-import {JOBS,JOB_BATTLE_FIXED,JOB_CANDIDATE_COUNT} from '../web/battle-jobs.js';
+import {battleView,selectBattleJob,resolveBattleTurn,startBattle,submitBattleMove} from '../server/games/battle-series/battle.js';
+import {BATTLE_DEFAULTS,actionTargets,availableActions,canUseAction} from '../shared/games/battle-series/battle-rules.js';
+import {JOBS,JOB_BATTLE_FIXED,JOB_CANDIDATE_COUNT} from '../shared/games/battle-series/battle-jobs.js';
 
-import {TURN_GRACE_DEFAULTS} from '../web/time-settings.js';
+import {TURN_GRACE_DEFAULTS} from '../shared/core/time-settings.js';
 
 const ids = ['a','b','c','d','e','f'];
 const teams = {pink:['a','b','c'],blue:['d','e','f']};

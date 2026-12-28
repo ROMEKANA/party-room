@@ -1,4 +1,4 @@
-import {el} from './board.js';
+import {el} from './core/dom.js';
 import {renderPlayers} from './player-display.js';
 
 export function historyParticipants(body,players,options) {

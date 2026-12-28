@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveBattleTurn,startBattle} from '../server/battle.js';
-import {availableActions,canUseAction,BATTLE_DEFAULTS} from '../web/battle-rules.js';
+import {resolveBattleTurn,startBattle} from '../server/games/battle-series/battle.js';
+import {availableActions,canUseAction,BATTLE_DEFAULTS} from '../shared/games/battle-series/battle-rules.js';
 
 const teams = {pink:['a','b','c'],blue:['d','e','f']};
 function match(mode = 'teams',settings = {},stats = {}) {

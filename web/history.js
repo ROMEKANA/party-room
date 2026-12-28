@@ -1,5 +1,5 @@
 import {GAMES} from './games.js';
-import {button,el} from './board.js';
+import {button,el} from './core/dom.js';
 import {historyCount} from './history-display.js';
 import {historyHandlers} from './history-handlers.js';
 

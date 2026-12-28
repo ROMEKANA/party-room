@@ -1,34 +1,17 @@
-import {GAMES,GAME_IDS,JOB_BATTLE,isBattle,CIRCLE,FOUR,BLACK_WHITE_WAR,HINT_GAME,NUMBER_CLASH,WEREWOLF,ADVANCED_MEMORY_BATTLE,isMemoryBattle} from './games.js';
-import {button,el} from './board.js';
+import {clientGames} from './core/game-registration.js';
+import {GAMES,GAME_IDS} from './games.js';
+import {button,el} from './core/dom.js';
 
 export function gameCard(id) {
   const game = GAMES[id];
-  const artwork = el('span','game-art '+(isBattle(id)?'battle-art'+(id===JOB_BATTLE?' job-battle-art':''):id===CIRCLE?'circle-art':id===NUMBER_CLASH?'number-art':id===BLACK_WHITE_WAR?'war-art':id===HINT_GAME?'hint-art':id===FOUR?'four-art':id===WEREWOLF?'wolf-art':isMemoryBattle(id)?'memory-art'+(id===ADVANCED_MEMORY_BATTLE?' advanced-memory-art':''):'tier-art'));
-  artwork.setAttribute('aria-hidden','true');
-  if (id===CIRCLE) artwork.append(el('b','circle','○'),el('b','cross','×'));
-  else if (id===BLACK_WHITE_WAR) artwork.append(el('b','war-black','1'),el('b','war-white','8'));
-  else if (id===HINT_GAME) artwork.append(el('i'),el('i'),el('i'));
-  else if (id===NUMBER_CLASH) artwork.append(el('b','number-negative','−3'),el('b','number-choice','9'),el('b','number-positive','+6'));
-  else if (isMemoryBattle(id)) {
-    artwork.append(el('b','memory-art-card','50'),el('b','memory-art-card','50'),el('b','memory-art-trap','罠'));
-  } else if (id===WEREWOLF) {
-    const icon = el('img');
-    icon.src = './player-wolf.png';
-    icon.alt = '';
-    artwork.append(icon);
-  } else if (id===FOUR) {
-    const grid = el('span','four-art-grid');
-    for (const piece of ['', '', 'red','', '', 'blue','red','', 'blue','red','blue','yellow',
-      'red','blue','green','green']) {
-      const dot = el('b','four-piece');
-      dot.dataset.piece = piece;
-      grid.append(dot);
-    }
-    artwork.append(grid);
+  const registered = clientGames.get(id);
+  if (registered?.artwork) {
+    const artwork = el('span','game-art');
+    artwork.setAttribute('aria-hidden','true');
+    registered.artwork(artwork);
+    return [artwork,el('strong','',game.title)];
   }
-  else if (isBattle(id)) artwork.append(el('b','', '⚡'),el('b','', '🛡'),el('b','', '💥'));
-  else for (const rank of ['S','A','B','C','D']) artwork.append(el('b','',rank));
-  return [artwork,el('strong','',game.title)];
+  return [el('span','game-art'),el('strong','',game.title)];
 }
 export function lobby(root,s,send,open) {
   const host = s.host===s.me;

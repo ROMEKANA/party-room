@@ -1,54 +1,40 @@
 import {GameError,initialRoom,playing,prepareRoom,promoteEntrants,reconcilePlayerSettings} from './room.js';
-import {deleteExpired,historyMs,snapshot,resetHistory} from './history.js';
+import {deleteExpired,snapshot,resetHistory} from './history.js';
 
-import {HINT_GAME,WEREWOLF} from '../web/games.js';
-import {applyWolfPoints} from './werewolf.js';
 
-export async function update(db, change, now) {
+export async function update(db, change, now,games) {
   const session = typeof db.withSession === 'function' ? db.withSession('first-primary') : db;
   for (let attempt = 0; attempt < 20; attempt++) {
     const row = await session.prepare('SELECT revision, state FROM room WHERE id = 1').first();
     const revision = row?.revision ?? 0;
-    const state = row ? JSON.parse(row.state) : initialRoom();
-    prepareRoom(state);
+    const state = row ? JSON.parse(row.state) : initialRoom(games);
+    prepareRoom(state,games);
     const previousRound = state.round;
-    const wasPlaying = playing(state);
-    const wolfInProgress = state.game===WEREWOLF && wasPlaying;
-    // The index timestamp and totals use the same guarded write as the history.
-    // Dropping the timestamp during a match must preserve that match's totals.
+    const wasPlaying = playing(state,games);
     let pruneMinutes = null;
-    function expireWolfHistory(preserveTotals) {
-      if (state.wolfLatestEndedAt!==undefined &&
-          state.wolfLatestEndedAt<=now-historyMs(state.common.historyMinutes)) {
-        delete state.wolfLatestEndedAt;
-        pruneMinutes = Math.min(pruneMinutes ?? Infinity,state.common.historyMinutes);
+    function prune(finished = false) {
+      for (const game of games?.values() ?? []) {
+        const activeGame = state.game === game.id;
+        const minutes = game.pruneHistory?.(state,now,{active:activeGame && playing(state,games),finished:activeGame && finished});
+        if (minutes != null) pruneMinutes = Math.min(pruneMinutes ?? Infinity,minutes);
       }
-      if (!preserveTotals && state.wolfLatestEndedAt===undefined) delete state.wolfTotals;
     }
-    expireWolfHistory(wolfInProgress);
+    prune();
     const result = change(state);
-    if (wasPlaying && !playing(state)) {
-      promoteEntrants(state);
-      reconcilePlayerSettings(state);
+    if (wasPlaying && !playing(state,games)) {
+      promoteEntrants(state,games);
+      reconcilePlayerSettings(state,{},games);
     }
     const finished = state.round && state.round === previousRound &&
-      wasPlaying && !playing(state);
+      wasPlaying && !playing(state,games);
     if (finished) {
       state.historyVersion = state.round.id;
-      if (state.game === HINT_GAME) {
-        state.hintSession.total++;
-        if (state.round.outcome.correct) state.hintSession.correct++;
-      }
-      if (state.game===WEREWOLF) {
-        state.wolfTotals ??= {};
-        applyWolfPoints(state.round,state.wolfTotals);
-        state.wolfLatestEndedAt = Math.max(state.wolfLatestEndedAt ?? now,now);
-      }
+      games?.get(state.game)?.onFinished?.(state,now);
     }
-    if (!finished || state.game!==WEREWOLF) expireWolfHistory(state.game===WEREWOLF && playing(state));
+    prune(finished);
     const retention = Math.min(pruneMinutes ?? Infinity,state.common.historyMinutes);
     const serialized = JSON.stringify(state);
-    if (row?.state === serialized || (!row && serialized === JSON.stringify(initialRoom()))) {
+    if (row?.state === serialized || (!row && serialized === JSON.stringify(initialRoom(games)))) {
       if (result?.pruneHistory || pruneMinutes!==null) await deleteExpired(session,now,retention,revision).run();
       return {state,result,revision};
     }
@@ -59,7 +45,7 @@ export async function update(db, change, now) {
     let written;
     const historyWrites = [];
     if (finished) {
-      const record = snapshot(state,now);
+      const record = snapshot(state,now,games);
       historyWrites.push(session.prepare(
         'INSERT INTO round_history (id, ended_at, summary, snapshot) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM room WHERE id = 1 AND revision = ?)')
         .bind(record.summary.id,now,JSON.stringify(record.summary),JSON.stringify(record.detail),revision));

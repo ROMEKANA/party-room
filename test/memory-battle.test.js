@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MEMORY_CARDS,MEMORY_DEFAULTS,MEMORY_TRAP} from '../web/memory-battle-rules.js';
-import {advanceMemoryBattle,drawMemoryCard,memoryRanking,memoryView,startMemoryBattle,submitMemoryCard,updateMemorySettings} from '../server/memory-battle.js';
+import {MEMORY_CARDS,MEMORY_DEFAULTS,MEMORY_TRAP} from '../shared/games/memory-series/memory-battle-rules.js';
+import {advanceMemoryBattle,drawMemoryCard,memoryRanking,memoryView,startMemoryBattle,submitMemoryCard,updateMemorySettings} from '../server/games/memory-series/memory-battle.js';
 
 const present = new Set();
 const noRandomness = ()=>0;

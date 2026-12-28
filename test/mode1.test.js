@@ -1,10 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialRoom,join} from '../server/room.js';
-import {action} from '../server/game.js';
-import {draw} from '../server/draw.js';
-import {visible} from '../server/visibility.js';
-import {DEFAULTS,TIERS} from '../web/config.js';
+import {initialRoom as newRoom,join as joinRoom} from '../server/room.js';
+import {action as applyAction} from '../server/game.js';
+import {draw} from '../server/games/tier/draw.js';
+import {visible as projectRoom} from '../server/visibility.js';
+import {TIERS} from '../web/games/tier/config.js';
+import {DEFAULTS} from '../shared/games/tier/settings.js';
+
+import {serverGames} from '../server/entry.js';
+
+const initialRoom = ()=>newRoom(serverGames);
+const join = (room,name,now)=>joinRoom(room,name,now,undefined,undefined,serverGames);
+const action = (room,player,request,now)=>applyAction(room,player,request,now,serverGames);
+const visible = (room,player,now)=>projectRoom(room,player,now,serverGames);
 
 test('all draws guarantee every tier and balanced counts; hard mode prerequisites', () => {
   for (const [difficulty,tiers] of Object.entries(TIERS)) {

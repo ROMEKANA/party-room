@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceNumberClash,judgeNumberClash,numberRankings,numberSettings,numberView,startNumberClash,submitNumberCard} from '../server/number-clash.js';
-import {NUMBER_DEFAULTS,handCards,pointCards} from '../web/number-clash-rules.js';
+import {advanceNumberClash,judgeNumberClash,numberRankings,numberSettings,numberView,startNumberClash,submitNumberCard} from '../server/games/number-clash/engine.js';
+import {NUMBER_DEFAULTS} from '../shared/games/number-clash/settings.js';
+import {handCards,pointCards} from '../shared/games/number-clash/rules.js';
 
 test('Number Clash creates the expected hands and shuffled point cards for every size and player count',()=>{
   for (const [size,min,max] of [[9,-3,6],[12,-4,8],[15,-5,10]]) {

@@ -17,3 +17,5 @@ Node.js 24 で `npm run dev` を実行します。既定のURLは `http://localh
 - [バージョン・公開方針](docs/RELEASE_POLICY.md)
 - [人狼ゲームの実装とテスト](docs/WEREWOLF.md)
 - [開発時の指示](AGENTS.md)
+- [ゲーム追加雛形](docs/GAME_TEMPLATE.md)
+- [開発基盤刷新の移行記録](docs/FOUNDATION_MIGRATION.md)
