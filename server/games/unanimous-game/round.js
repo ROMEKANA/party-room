@@ -1,10 +1,10 @@
 import {isOnline,requireGame} from '../../room.js';
 import {acceptsTimedMove,advanceTimedSelection,beginTimedTurn,recordTimedMove,turnGrace} from '../../timed-turn.js';
 import {roundText,UNANIMOUS_MIN} from '../../../shared/games/unanimous-game/settings.js';
-import {TOPICS} from './topics.js';
+import {TOPICS_BY_MODE} from './topics.js';
 
 const choose = items=>items[Math.floor(Math.random() * items.length)];
-const drawTopic = previous=>choose(TOPICS.filter(topic=>topic !== previous));
+const drawTopic = (mode,previous)=>choose(TOPICS_BY_MODE[mode].filter(topic=>topic !== previous));
 const answering = phase=>['prepare','select','closing'].includes(phase);
 const submitted = (round,id)=>Object.hasOwn(round.moves,id);
 const following = (ids,id)=>{
@@ -22,7 +22,7 @@ export function startRound(s,ids,settings,players) {
   for (const player of players) player.unanimousRecovery = player.token;
   return {
     id:crypto.randomUUID(),version:0,turn:0,phase:'topic',ids,departed:[],
-    setter,topicSetter:setter,settings:{...settings},candidate:drawTopic(),timing:turnGrace(s.common),
+    setter,topicSetter:setter,settings:{...settings},candidate:drawTopic(settings.mode),timing:turnGrace(s.common),
   };
 }
 
@@ -78,7 +78,7 @@ export function actRound(s,id,action,now) {
   }
   requireGame(r.phase === 'topic','お題は確定済みです。',409,'stale');
   if (action.type === 'unanimousReroll') {
-    r.candidate = drawTopic(r.candidate);
+    r.candidate = drawTopic(r.settings.mode,r.candidate);
     r.version++;
     return;
   }

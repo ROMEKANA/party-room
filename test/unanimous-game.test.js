@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {harness} from '../scripts/test-support/online.mjs';
 import {roundText,UNANIMOUS_GAME} from '../shared/games/unanimous-game/settings.js';
-import {TOPICS} from '../server/games/unanimous-game/topics.js';
+import {TOPICS_BY_MODE} from '../server/games/unanimous-game/topics.js';
 import {actionSound,publicSound} from '../web/game-sounds.js';
 
 async function setup(t,n = 2,settings = {},spectator = false) {
@@ -49,10 +49,18 @@ async function finish(h,host,players,success) {
   return {setter,result};
 }
 
-test('settings restore, start guards, same deck in both modes at 2 and 10 players',async t=>{
-  assert.equal(TOPICS.length,324);
-  assert.equal(new Set(TOPICS).size,TOPICS.length);
-  assert.ok(TOPICS.every(topic=>roundText(topic) === topic));
+test('settings restore, start guards, and valid topics in both modes at 2 and 10 players',async t=>{
+  for (const topics of Object.values(TOPICS_BY_MODE)) {
+    assert.equal(topics.length,374);
+    assert.equal(new Set(topics).size,topics.length);
+    assert.ok(topics.every(topic=>roundText(topic) === topic));
+  }
+  const distinctTopics = new Set(TOPICS_BY_MODE.distinct);
+  assert.equal(TOPICS_BY_MODE.match.filter(topic=>distinctTopics.has(topic)).length,321);
+  assert.ok(TOPICS_BY_MODE.match.includes('この中で一番早起きなのは？'));
+  assert.ok(TOPICS_BY_MODE.distinct.includes('あなたは何番目に早起き？'));
+  assert.ok(!TOPICS_BY_MODE.match.includes('あなたは何番目に早起き？'));
+  assert.ok(!distinctTopics.has('この中で一番早起きなのは？'));
   const one = await setup(t,1,{},true);
   assert.match((await one.host.send('start')).error,/2人以上/);
   assert.deepEqual((await one.host.state()).unanimousSettings,{mode:'match',setter:null,seconds:60});
@@ -71,7 +79,7 @@ test('settings restore, start guards, same deck in both modes at 2 and 10 player
       const setter = people.find(p=>p.name === started.round.topicSetter);
       assert.ok(setter);
       assert.equal(started.round.mode,mode);
-      assert.ok(TOPICS.includes((await setter.state()).round.candidate));
+      assert.ok(TOPICS_BY_MODE[mode].includes((await setter.state()).round.candidate));
       assert.equal(h.raw().round.ids.length,count);
     }
   }
@@ -82,6 +90,20 @@ test('settings restore, start guards, same deck in both modes at 2 and 10 player
   assert.match((await host.send('start')).error,/切断中/);
   await people[1].state();
   await ok(host,'start');
+});
+
+test('round start and reroll draw mode-specific player topics from the same pool',async t=>{
+  t.mock.method(Math,'random',()=>0.999999);
+  for (const mode of ['match','distinct']) {
+    const {h,host} = await setup(t,2,{mode,setter:'P0'});
+    const topics = TOPICS_BY_MODE[mode];
+    const started = await ok(host,'start');
+    assert.equal(started.round.candidate,topics.at(-1));
+    const rerolled = await ok(host,'unanimousReroll');
+    assert.equal(rerolled.round.candidate,topics.at(-2));
+    const active = await openAnswers(h,host);
+    assert.equal(active.round.topic,rerolled.round.candidate);
+  }
 });
 
 test('private candidates and all answers stay secret until the single ordered reveal',async t=>{

@@ -82,7 +82,10 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'「個人クイズ」を追加',changes:[
+  {version:VERSION,title:'「全員一致ゲーム」にメンバーを比べるお題を追加',changes:[
+    {description:'「この中で一番早起きなのは？」など50組を追加しました。全員一致モードでは人の名前、バラバラモードでは自分の順位を答えます。',gameIds:[UNANIMOUS_GAME]},
+  ]},
+  {version:'14.0.0',title:'「個人クイズ」を追加',changes:[
     {description:'3〜10人で親の回答を予想します。親が一つずつ判定し、正解した人に1点入ります。100問のお題とラウンドごとの対戦履歴を用意しました。',gameIds:[PERSONAL_QUIZ]},
   ]},
   {version:'13.1.1',title:'お題を決める画面を統一',changes:[
