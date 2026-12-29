@@ -1,4 +1,4 @@
-import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,GAME_IDS,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH} from './games.js';
+import {BATTLE,JOB_BATTLE,CIRCLE,FOUR,GAME_IDS,NUMBER_CLASH,TIER,WEREWOLF,MEMORY_BATTLE,ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH,PERSONAL_QUIZ} from './games.js';
 import {VERSION} from './version.js';
 
 const legacyReleases = [
@@ -82,7 +82,10 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'お題を決める画面を統一',changes:[
+  {version:VERSION,title:'「個人クイズ」を追加',changes:[
+    {description:'3〜10人で親の回答を予想します。親が一つずつ判定し、正解した人に1点入ります。100問のお題とラウンドごとの対戦履歴を用意しました。',gameIds:[PERSONAL_QUIZ]},
+  ]},
+  {version:'13.1.1',title:'お題を決める画面を統一',changes:[
     {description:'上段の候補を引き直して選ぶか、下段にお題を入力して確定できます。引き直しても入力中のお題は残ります。',gameIds:[TIER,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH]},
   ]},
   {version:'13.1.0',title:'ゲーム設定と共通設定を初期化できるように',changes:[

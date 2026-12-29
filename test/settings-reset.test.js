@@ -4,7 +4,7 @@ import {harness} from '../scripts/test-support/online.mjs';
 import {serverGames} from '../server/entry.js';
 import {ROOM_DEFAULTS} from '../shared/core/room-settings.js';
 import {ADVANCED_MEMORY_BATTLE,BATTLE,BLACK_WHITE_WAR,CIRCLE,FOUR,GAME_IDS,HINT_GAME,JOB_BATTLE,
-  MEMORY_BATTLE,NUMBER_CLASH,NUMBER_WAVELENGTH,TIER,UNANIMOUS_GAME,WEREWOLF} from '../web/games.js';
+  MEMORY_BATTLE,NUMBER_CLASH,NUMBER_WAVELENGTH,PERSONAL_QUIZ,TIER,UNANIMOUS_GAME,WEREWOLF} from '../web/games.js';
 
 const changes = {
   [TIER]:{mode:2,mode1Lives:8,mode2Target:90,nominatedSetter:'B',nominatedParent:'C',peekBoardWhileTyping:false},
@@ -19,6 +19,7 @@ const changes = {
   [BLACK_WHITE_WAR]:{mode:'sealed',oppositeOnly:true,seconds:null,judgmentMs:3000},
   [HINT_GAME]:{answerer:'A',setter:'B',seconds:null,answerSeconds:45},
   [UNANIMOUS_GAME]:{mode:'distinct',setter:'C',seconds:null},
+  [PERSONAL_QUIZ]:{nominatedParent:'C',seconds:null,setterAnswers:false},
   [NUMBER_WAVELENGTH]:{mode:'telepathy',lifeMode:'endless',lives:9,cardsPerPlayer:3,setter:'B',answerSeconds:null,revealSeconds:30},
 };
 

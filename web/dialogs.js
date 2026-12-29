@@ -237,7 +237,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
     };
     const head = el('div','modal-head');
     const panelTitle = typeof gamePanel?.title === 'function' ? gamePanel.title(r) : gamePanel?.title;
-    const title = el('h2','',confirmingReset ? '設定を初期化' : pickingTopic ? 'お題を決める' : panelTitle ?? titles[kind]);
+    const title = el('h2','',confirmingReset ? '設定を初期化' : panelTitle ?? (pickingTopic ? 'お題を決める' : titles[kind]));
     title.id = 'dialog-title';
     head.append(title);
     if (historyOpen && active.selected) {

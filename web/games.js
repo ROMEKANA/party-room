@@ -1,3 +1,4 @@
+import {PERSONAL_QUIZ as quizId,QUIZ_META} from '../shared/games/personal-quiz/settings.js';
 import {NUMBER_WAVELENGTH as wavelengthId,WAVELENGTH_META} from '../shared/games/number-wavelength/settings.js';
 import {UNANIMOUS_GAME as unanimousId,UNANIMOUS_MIN,UNANIMOUS_MAX} from '../shared/games/unanimous-game/settings.js';
 import {NUMBER_CLASH as numberClashId,NUMBER_CLASH_META} from '../shared/games/number-clash/metadata.js';
@@ -18,6 +19,7 @@ export const isMemoryBattle = game => game === MEMORY_BATTLE || game === ADVANCE
 export const HINT_GAME = 'hint-game';
 export const NUMBER_WAVELENGTH = wavelengthId;
 export const UNANIMOUS_GAME = unanimousId;
+export const PERSONAL_QUIZ = quizId;
 export const FOUR = 'simultaneous-four';
 export const isBattle = game => game === BATTLE || game === JOB_BATTLE;
 export const GAMES = {
@@ -34,5 +36,6 @@ export const GAMES = {
   [HINT_GAME]: {title:'ヒントかぶっちゃだめよ', min:HINT_MIN_PLAYERS, max:10},
   [UNANIMOUS_GAME]: {title:'全員一致ゲーム', min:UNANIMOUS_MIN, max:UNANIMOUS_MAX},
   [NUMBER_WAVELENGTH]: WAVELENGTH_META,
+  [PERSONAL_QUIZ]: QUIZ_META,
 };
 export const GAME_IDS = Object.keys(GAMES);

@@ -169,11 +169,15 @@ function pickRoomPlayer(id) {
 }
 
 function renderRoomPlayers(s) {
-  const {round,game,host,me} = s;
+  const {game,host,me} = s;
   const registration = clientGames.get(game);
   const players = s.players.map(player=>{
     const entry = roomPlayer(player,host);
-    if (!s.playing || player.spectator) return {...entry,mark:null};
+    if (player.spectator) return {...entry,mark:null};
+    if (!s.playing) {
+      entry.mark = null;
+      return registration?.playerOutsideRound ? registration.player?.(entry,s) ?? entry : entry;
+    }
     const {id} = player;
     const gamePlayer = s.roundPlayers?.find(p=>p.id === id);
     if (gamePlayer) entry.mark = gamePlayer.mark;
