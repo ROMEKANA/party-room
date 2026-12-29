@@ -75,52 +75,15 @@ function textField(label,limit,changed,initial = '') {
   return {input,composition,value:()=>committed};
 }
 
-export function updateTopicPanel(dialog,r) {
-  const candidate = dialog.querySelector('[data-topic-candidate]');
-  if (candidate && r.candidate) setTopic(candidate,r.candidate);
-}
-
-export function renderTopicPanel({body,r,topicAct,drafts}) {
-  const random = el('section','topic-random');
-  const candidate = topicDisplay(r.candidate);
-  candidate.dataset.topicCandidate = '';
-  const controls = el('div','action-row');
-  const reroll = button('引き直す',()=>topicAct('wavelengthReroll'));
-  const use = button('このお題で確定',()=>confirm('random'),'primary');
-  controls.append(reroll,use);
-  random.append(candidate,controls);
-
-  const form = el('form','wavelength-custom');
-  form.dataset.keyboardGroup = '';
-  const submit = el('button','primary','入力したお題で確定');
-  submit.type = 'submit';
-  submit.dataset.keyboardSubmit = '';
-  let pending = false;
-  const saved = drafts.get('wavelength:'+r.id) ?? {};
-  const inputs = TOPIC_FIELDS.map(({key,label,limit})=>({key,...textField(label,limit,update,saved[key])}));
-  const read = ()=>Object.fromEntries(inputs.map(({key,value})=>[key,value()]));
-  function update() {
-    const value = read();
-    drafts.set('wavelength:'+r.id,value);
-    reroll.disabled = use.disabled = pending;
-    submit.disabled = pending || inputs.some(field=>field.composition.isComposing()) || !checkedTopic(value);
-  }
-  async function confirm(source) {
-    if (pending) return;
-    pending = true;
-    update();
-    const accepted = await topicAct('wavelengthTopic',{source,topic:read()});
-    pending = false;
-    if (accepted) drafts.delete('wavelength:'+r.id);
-    else update();
-  }
-  form.onsubmit = event=>{
-    event.preventDefault();
-    if (!submit.disabled && !inputs.some(field=>field.composition.blocksSubmit())) confirm('custom');
+export function topicPicker(send) {
+  return {
+    fields:TOPIC_FIELDS,truncate:true,
+    renderCandidate:topicDisplay,updateCandidate:setTopic,
+    validateCustom:values=>checkedTopic(values) ? values : null,
+    onReroll:()=>send('wavelengthReroll'),
+    onConfirmRandom:topic=>send('wavelengthTopic',{source:'random',topic}),
+    onConfirmCustom:topic=>send('wavelengthTopic',{source:'custom',topic}),
   };
-  form.append(...inputs.map(field=>field.input),submit);
-  body.append(random,el('h3','topic-label','自分で入力'),form);
-  update();
 }
 
 function answerForm(cards,onChange,submitAnswer) {

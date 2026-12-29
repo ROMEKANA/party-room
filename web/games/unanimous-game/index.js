@@ -1,7 +1,7 @@
 import {readStorage,writeStorage} from '../../storage.js';
 import {el} from '../../core/dom.js';
 import {UNANIMOUS_GAME} from '../../../shared/games/unanimous-game/settings.js';
-import {answering,createScreen,history,renderSettings,renderTopicPanel,scoreLine} from './screen.js';
+import {answering,createScreen,history,renderSettings,topicPicker,scoreLine} from './screen.js';
 
 const seatPrefix = 'party-room-unanimous-recovery:';
 function storedSeat(name) {
@@ -49,7 +49,7 @@ export const unanimous = {
     return entry;
   },
   autoPanel:s=>s.round?.phase === 'topic' && s.round.candidate ? {kind:'unanimousTopic'} : null,
-  panels:{unanimousTopic:{title:'お題を決める',preserveTopic:true,render:renderTopicPanel}},
+  panels:{unanimousTopic:{topicPicker}},
   operations:{
     unanimousReroll:{sound:'select'},
     unanimousAnswer:{independent:true,closedCode:'unanimousClosed',sound:'confirm',

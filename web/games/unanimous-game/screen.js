@@ -4,7 +4,7 @@ import {historyCount,historyParticipants} from '../../history-display.js';
 import {playSound,PUBLIC_SOUND} from '../../sound.js';
 import {trackComposition} from '../../text-input.js';
 import {timedTurnUI} from '../../timed-turn.js';
-import {MODE_LABELS,roundText,UNANIMOUS_FIELDS} from '../../../shared/games/unanimous-game/settings.js';
+import {MODE_LABELS,roundText,TEXT_LIMIT,UNANIMOUS_FIELDS} from '../../../shared/games/unanimous-game/settings.js';
 
 export const answering = phase=>['prepare','select','closing'].includes(phase);
 const outcomeText = success=>success ? '成功' : '失敗';
@@ -58,27 +58,17 @@ function textEntry({label,caption = '確定',multiline = false,initial = '',onIn
   return {form,input,settled,setOpen(open) {input.readOnly = !open; update();}};
 }
 
-export function renderTopicPanel({body,r,topicAct,drafts,focused}) {
-  const random = el('section','topic-random');
-  const candidate = el('p','dialog-word',r.candidate);
-  candidate.dataset.topicCandidate = '';
-  const controls = el('div','action-row');
-  const custom = el('section','topic-custom');
-  async function confirm(source,text) {
-    if (await topicAct('unanimousTopic',{source,text})) {
-      entry.input.value = '';
-      drafts.delete(r.id);
-    }
-  }
-  controls.append(button('引き直す',()=>topicAct('unanimousReroll')),
-    button('このお題で確定',()=>confirm('random'),'primary'));
-  random.append(el('h3','topic-label','用意されたお題から'),candidate,controls);
-  const entry = textEntry({label:'お題を入力',caption:'入力したお題で確定',initial:drafts.get(r.id) ?? '',
-    onInput:value=>drafts.set(r.id,value),onSubmit:text=>confirm('custom',text)});
-  entry.input.dataset.key = r.id;
-  custom.append(el('h3','topic-label','自分で入力'),entry.form);
-  body.append(random,custom);
-  if (focused) entry.input.focus({preventScroll:true});
+export function topicPicker(send) {
+  return {
+    fields:[{key:'text',label:'お題',limit:TEXT_LIMIT}],
+    validateCustom:({text})=>{
+      const checked = roundText(text);
+      return checked ? {text:checked} : null;
+    },
+    onReroll:()=>send('unanimousReroll'),
+    onConfirmRandom:()=>send('unanimousTopic',{source:'random'}),
+    onConfirmCustom:({text})=>send('unanimousTopic',{source:'custom',text}),
+  };
 }
 
 function answerCards(answers) {

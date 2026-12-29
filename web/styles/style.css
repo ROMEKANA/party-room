@@ -107,7 +107,15 @@ nav button{padding-inline:6px}
 .card-flight{position:fixed;z-index:1;pointer-events:none;display:grid;place-items:center;border:1px solid #e2e4db;border-radius:9px;background:#fffdf7;color:#293f38;font-size:12px;font-weight:700;overflow:hidden;transform-origin:top left}
 @media(max-height:390px){.overlay{padding-top:32px}.dialog{padding:6px 8px}.dialog-body{gap:3px}.setting-row select{min-height:26px}.modal-head h2{font-size:14px}.action-row button{min-height:27px}}
 
-.topic-random,.topic-custom{display:grid;gap:6px}
+.topic-picker-dialog{display:flex;flex-direction:column;max-height:100%;min-height:0}
+.topic-picker-dialog .modal-head,.topic-picker-dialog .error{flex:none}
+.topic-picker-dialog .dialog-body{min-height:0;overflow:auto;overscroll-behavior-y:contain}
+.topic-picker{display:grid;gap:clamp(4px,1.3dvh,11px);min-width:0}
+.topic-random,.topic-custom{display:grid;gap:6px;min-width:0}
+.topic-picker .dialog-word > strong{font:inherit}
+.topic-random .action-row > button{min-width:0}
+.topic-custom input{min-width:0}
+.topic-custom .input-form{min-width:0}
 .topic-custom{padding-top:8px;border-top:1px solid #d9dfd0}
 .topic-label{margin:0;color:#4f6355;font-size:12px;font-weight:700}
 .setting-row.unavailable{opacity:.55}

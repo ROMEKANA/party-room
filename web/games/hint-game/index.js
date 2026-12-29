@@ -1,5 +1,6 @@
+import {HINT_TOPIC_MAX_LENGTH,hintText} from '../../../shared/games/hint-game/hint-rules.js';
 import {HINT_GAME} from '../../games.js';
-import {hintHistoryHandler,hintPlayer,hintRules,hintScore,hintSettings,hintUI,renderHintTopic} from './hint-game.js';
+import {hintHistoryHandler,hintPlayer,hintRules,hintScore,hintSettings,hintUI} from './hint-game.js';
 import {button,el} from '../../core/dom.js';
 
 export const hint = {
@@ -17,10 +18,14 @@ export const hint = {
   },
   autoPanel(s) {return s.round?.phase === 'topic' && s.round.candidate ? {kind:'hintTopic'} : null;},
   panels:{
-    hintTopic:{title:'お題を決める',preserveTopic:true,render({body,r,topicAct,drafts,focused}) {
-      const input = renderHintTopic(body,r,topicAct,drafts.get(r.id) ?? '',value=>drafts.set(r.id,value));
-      if (focused) input.focus({preventScroll:true});
-    }},
+    hintTopic:{topicPicker:send=>({
+      fields:[{key:'text',label:'お題',limit:HINT_TOPIC_MAX_LENGTH}],
+      truncate:true,
+      validateCustom:values=>hintText(values.text,HINT_TOPIC_MAX_LENGTH) ? values : null,
+      onReroll:()=>send('hintReroll'),
+      onConfirmRandom:()=>send('hintTopic',{source:'random'}),
+      onConfirmCustom:({text})=>send('hintTopic',{source:'custom',text}),
+    })},
     hintPass:{title:'回答をパス',render({text,actions,close,active,done}) {
       text('このラウンドの回答をパスしますか？');
       actions(button('キャンセル',close),button('パスする',()=>{

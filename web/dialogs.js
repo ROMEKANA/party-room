@@ -7,6 +7,7 @@ import {clientGames} from './core/game-registration.js';
 import {registeredSettings} from './core/registered-screen.js';
 import {gameCard} from './party.js';
 import {releaseHistory} from './releases.js';
+import {createTopicPicker} from './components/topic-picker.js';
 import {renderSettingRows} from './components/settings.js';
 import {ROOM_SETTINGS} from '../shared/core/room-settings.js';
 import {playSound} from './sound.js';
@@ -28,7 +29,7 @@ const resetTargetIsCurrent = (view,s)=>canResetSettings(view,s) &&
 export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serverNow) {
   const overlay = $('overlay'), dialog = $('dialog'), peekButton = $('peek-board');
   let panel = null, lastKey = '', problem = '', tab = 0;
-  let historyTimer;
+  let historyTimer, topicEditor;
   const historyBoard = new ResizeObserver(entries=>entries.forEach(({target})=>
     clientGames.get(panel?.record?.gameId)?.fitHistory?.(target)));
   const readingPanels = ['rules','ruleList','roundHistory','releaseHistory'];
@@ -89,6 +90,10 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
 
   const stopPeeking = holdButton(peekButton,held=>overlay.classList.toggle('peeking',held));
   const automatic = s=>clientGames.get(s?.game)?.autoPanel?.(s) ?? null;
+  function topicKey(s,kind) {
+    if (!clientGames.get(s?.game)?.panels?.[kind]?.topicPicker) return null;
+    return JSON.stringify([s.game,s.scope,s.round.id,s.me,kind]);
+  }
   function open(kind, data = {}) {
     clearTimeout(historyTimer);
     const s = getState(), r = s?.round;
@@ -172,7 +177,10 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
       problem = '画面またはホストが変わりました。最新の設定を確認してください。';
       force = true;
     }
-    const active = panel ?? automatic(s);
+    const auto = automatic(s);
+    const topic = topicKey(s,auto?.kind);
+    if (topicEditor && topicEditor.key !== topic) topicEditor = null;
+    const active = panel ?? auto;
     const kind = active?.kind;
     const registration = clientGames.get(active?.game ?? s?.game);
     const gamePanel = registration?.panels?.[kind];
@@ -186,9 +194,9 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
     const historyOpen = kind === 'roundHistory';
     const choosingGame = kind === 'gameList';
     const gameListOpen = choosingGame || kind === 'ruleList';
-    // Topic rerolls and unrelated sync updates keep the same editor and IME session.
-    const topicEditor = gamePanel?.preserveTopic;
-    const key = topicEditor ? JSON.stringify([kind,s.scope,s.me,r.id]) : readingPanels.includes(kind) ? JSON.stringify([kind,active.game,active.data])
+    // Retain the same input elements through sync and candidate changes.
+    const pickingTopic = Boolean(topic && active === auto);
+    const key = pickingTopic ? topic : readingPanels.includes(kind) ? JSON.stringify([kind,active.game,active.data])
       : JSON.stringify([kind,active?.data,r?.id,
       stablePanels.includes(kind) || gamePanel?.stable ? null : r?.version,gamePanel?.draftKey?.(active,r),
       kind==='settings'?[s?.host,s?.playing,r?.phase,registration?.settingsView?.key?.(s),registration?.settings?.read(s)]:null,
@@ -196,11 +204,8 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
       gamePanel?.key?.(r),
       kind==='gameList'?[s?.selectedGame,s?.host]:null,
       kind==='commonSettings'?[s?.common,s?.host,s?.playing]:null]);
-    if (!force && key===lastKey) {
-      if (topicEditor) {
-        if (gamePanel.updateTopic) gamePanel.updateTopic(dialog,r);
-        else dialog.querySelector('[data-topic-candidate]').textContent = r.candidate;
-      }
+    if (key===lastKey && (!force || pickingTopic)) {
+      if (pickingTopic) topicEditor.picker.updateCandidate(r.candidate);
       return;
     }
     const gameListScroll = !force && choosingGame ? dialog.querySelector('.dialog-body')?.scrollTop ?? 0 : 0;
@@ -217,6 +222,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
     dialog.classList.toggle('release-dialog',releasesOpen);
     dialog.classList.toggle('rules-dialog',kind==='rules');
     dialog.classList.toggle('game-list-dialog',gameListOpen);
+    dialog.classList.toggle('topic-picker-dialog',pickingTopic);
     dialog.classList.toggle('settings-reset-dialog',canReset && !confirmingReset);
     dialog.replaceChildren();
     if (!active) return;
@@ -230,7 +236,8 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
       playerManagement:'プレイヤー管理',commonSettings:'共通設定',gameList:'ゲーム一覧',lobby:'ロビーに戻る',
     };
     const head = el('div','modal-head');
-    const title = el('h2','',confirmingReset ? '設定を初期化' : (typeof gamePanel?.title === 'function' ? gamePanel.title(r) : gamePanel?.title) ?? titles[kind]);
+    const panelTitle = typeof gamePanel?.title === 'function' ? gamePanel.title(r) : gamePanel?.title;
+    const title = el('h2','',confirmingReset ? '設定を初期化' : pickingTopic ? 'お題を決める' : panelTitle ?? titles[kind]);
     title.id = 'dialog-title';
     head.append(title);
     if (historyOpen && active.selected) {
@@ -257,19 +264,12 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
     dialog.append(body,alert);
     const selectTab = index=>{tab=index;render(true);};
     const act = (type, fields = {}) => send(type,fields,r);
-    const topicAct = (type,fields) => {
-      const live = getState();
-      if (live?.scope !== s?.scope || live?.round?.id !== r?.id ||
-          automatic(live)?.kind !== kind) return false;
-      return send(type,fields,live.round);
-    };
     const done = async (type,fields = {}) => {if (await act(type,fields)) close();};
-    const actionRow = (...buttons) => {
+    const actions = (...buttons) => {
       const line = el('div','action-row');
       line.append(...buttons);
-      return line;
+      body.append(line);
     };
-    const actions = (...buttons) => body.append(actionRow(...buttons));
     const text = (value,cls = 'dialog-copy') => body.append(el('p',cls,value));
     if (confirmingReset) {
       body.classList.add('settings-reset-confirm');
@@ -351,8 +351,21 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
         leave:'ルームから退出しますか？',
       }[kind]);
       actions(button('キャンセル',close),button({end:'途中終了',lobby:'ロビーに戻る',leave:'退出'}[kind],()=>done(kind),'primary'));
+    } else if (pickingTopic) {
+      if (!topicEditor) {
+        const sendTopic = (type,fields) => {
+          const live = getState();
+          if (topicKey(live,automatic(live)?.kind) !== topic) return false;
+          return send(type,fields,live.round);
+        };
+        const picker = createTopicPicker({
+          ...gamePanel.topicPicker(sendTopic),candidate:r.candidate,clearError:()=>error(''),
+        });
+        topicEditor = {key:topic,picker};
+      } else topicEditor.picker.updateCandidate(r.candidate);
+      body.append(topicEditor.picker.root);
     } else if (gamePanel) {
-      gamePanel.render({liveState:getState,serverNow,sendCurrent:send,body,s,r,kind,topicAct,drafts,focused,draft,text,actions,close,active,act,done,open,render,tab,dialog,actionRow,selectTab,error,isPeeking:()=>overlay.classList.contains('peeking')});
+      gamePanel.render({liveState:getState,serverNow,sendCurrent:send,body,s,r,kind,drafts,focused,draft,text,actions,close,active,act,done,open,render,tab,dialog,selectTab,error,isPeeking:()=>overlay.classList.contains('peeking')});
     } else if (kind==='settings' && registration?.settingsView) {
       const view = registration.settingsView;
       if (view.renderTabs) body.append(view.renderTabs(tab,selectTab));

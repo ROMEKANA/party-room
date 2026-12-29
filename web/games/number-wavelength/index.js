@@ -1,7 +1,6 @@
 import {el} from '../../core/dom.js';
 import {NUMBER_WAVELENGTH} from '../../../shared/games/number-wavelength/settings.js';
-import {createScreen,history,renderRevealPanel,renderSettings,renderTopicPanel,scoreLine,
-  updateTopicPanel,validRevealPanel} from './screen.js';
+import {createScreen,history,renderRevealPanel,renderSettings,scoreLine,topicPicker,validRevealPanel} from './screen.js';
 
 export const numberWavelength = {
   id:NUMBER_WAVELENGTH,create:createScreen,
@@ -31,7 +30,7 @@ export const numberWavelength = {
   },
   autoPanel:s=>s.round?.phase === 'topic' && s.round.candidate ? {kind:'wavelengthTopic'} : null,
   panels:{
-    wavelengthTopic:{title:'お題を決める',preserveTopic:true,updateTopic:updateTopicPanel,render:renderTopicPanel},
+    wavelengthTopic:{topicPicker},
     wavelengthConfirm:{title:'カードの公開',stable:true,valid:validRevealPanel,render:renderRevealPanel},
   },
   operations:{

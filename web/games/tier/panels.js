@@ -29,7 +29,7 @@ function ownCards(body,r,open) {
       body.append(list);
 }
 
-function renderPanel({body,s,r,kind,active,act,actions,text,topicAct,drafts,focused,draft,open,close,render,done,tab,selectTab,dialog,actionRow,error,isPeeking}) {
+function renderPanel({body,s,r,kind,active,act,actions,text,drafts,focused,open,close,render,done,tab,selectTab,dialog,error,isPeeking}) {
   if (kind==='confirmTurn') {
       const ok = button('OK',()=>{
         writeStorage('sessionStorage',turnStorageKey,active.data.turn);
@@ -40,8 +40,8 @@ function renderPanel({body,s,r,kind,active,act,actions,text,topicAct,drafts,focu
       ok.focus({preventScroll:true});
     } else if (kind==='ownCards') {
       ownCards(body,r,open);
-    } else if (kind==='input' || kind==='topic' || kind==='editWord') {
-      const isTopic = kind==='topic', editing = kind==='editWord';
+    } else if (kind==='input' || kind==='editWord') {
+      const editing = kind==='editWord';
       const edited = active.data?.card;
       const input = el('input');
       input.type = 'text';
@@ -49,21 +49,11 @@ function renderPanel({body,s,r,kind,active,act,actions,text,topicAct,drafts,focu
       input.dataset.key = String(edited?.id ?? r.input?.id ?? r.id);
       input.value = drafts.get(input.dataset.key) ?? edited?.word ?? '';
       input.autocomplete = 'off';
-      input.setAttribute('aria-label',isTopic?'自分で入力':'単語');
-      if (isTopic) {
-        const random = el('section','topic-random');
-        const candidate = el('p','dialog-word',r.candidate);
-        candidate.dataset.topicCandidate = '';
-        random.append(el('h3','topic-label','用意されたお題から'),candidate,
-          actionRow(button('引き直す',()=>topicAct('reroll')),
-            button('このお題で確定',()=>topicAct('topic',{source:'random'}),'primary')));
-        body.append(random);
-      } else {
-        text(r.topic);
-        text((r.mode===4?'指定Tier  ':'あなたの秘密Tier  ')+(edited?.answer ?? r.input.tier),'secret-tier');
-      }
-      const form = el('form','input-form'+(isTopic?' topic-custom':''));
-      const submit = el('button','primary',isTopic?'入力したお題で確定':editing?'修正する':'提出');
+      input.setAttribute('aria-label','単語');
+      text(r.topic);
+      text((r.mode===4?'指定Tier  ':'あなたの秘密Tier  ')+(edited?.answer ?? r.input.tier),'secret-tier');
+      const form = el('form','input-form');
+      const submit = el('button','primary',editing?'修正する':'提出');
       const validate = () => {submit.disabled = !input.value.trim() || [...input.value.trim()].length>60;};
       const composition = trackComposition(input,validate);
       form.dataset.keyboardGroup = '';
@@ -79,14 +69,12 @@ function renderPanel({body,s,r,kind,active,act,actions,text,topicAct,drafts,focu
         event.preventDefault();
         if (composition.blocksSubmit() || submit.disabled || isPeeking()) return;
         const word = input.value;
-        const ok = await (isTopic ? topicAct('topic',{source:'custom',word}) :
-          act(editing?'editWord':'word',{card:edited?.id ?? r.input.id,word}));
+        const ok = await act(editing?'editWord':'word',{card:edited?.id ?? r.input.id,word});
         if (ok) {
           drafts.delete(input.dataset.key);
           if (editing) close();
         }
       };
-      if (isTopic) form.append(el('h3','topic-label','自分で入力'));
       form.append(input,submit);
       body.append(form);
       if (kind==='input' && r.mode===4) ownCards(body,r,open);
@@ -149,7 +137,12 @@ const draftKey = (active,r)=>String(active?.data?.card?.id ?? r?.input?.id ?? r?
 export const tierPanels = {
   input:{title:'単語を提出',render:renderPanel,key:ownCardsKey,draftKey,
     peek:(s,r)=>r.mode!==4 && (s.settings.peekBoardWhileTyping ?? DEFAULTS.peekBoardWhileTyping) ? r.input.id : null},
-  topic:{title:'お題を決める',render:renderPanel,preserveTopic:true,draftKey},
+  topic:{topicPicker:send=>({
+    fields:[{key:'word',label:'お題',limit:60,maxLength:120}],
+    onReroll:()=>send('reroll'),
+    onConfirmRandom:()=>send('topic',{source:'random'}),
+    onConfirmCustom:({word})=>send('topic',{source:'custom',word}),
+  })},
   editWord:{title:'投稿を修正',render:renderPanel,draftKey},
   confirmTurn:{title:'あなたの番です',render:renderPanel},
   ownCards:{title:'自分の投稿',render:renderPanel,key:ownCardsKey},

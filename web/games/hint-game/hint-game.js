@@ -83,23 +83,6 @@ export function hintEntry({label,max,caption = '確定',initial = '',onInput,onS
   };
 }
 
-export function renderHintTopic(root,round,send,draft,onDraft) {
-  const random = el('section','topic-random');
-  const controls = el('div','action-row');
-  controls.append(button('引き直す',()=>send('hintReroll')),
-    button('このお題で確定',()=>send('hintTopic',{source:'random'}),'primary'));
-  const candidate = el('p','dialog-word',round.candidate);
-  candidate.dataset.topicCandidate = '';
-  random.append(el('h3','topic-label','用意されたお題から'),candidate,controls);
-  const custom = el('section','topic-custom');
-  const entry = hintEntry({label:'自分で入力',max:HINT_TOPIC_MAX_LENGTH,caption:'入力したお題で確定',
-    initial:draft,onInput:onDraft,onSubmit:text=>send('hintTopic',{source:'custom',text})});
-  entry.input.dataset.key = round.id;
-  custom.append(el('h3','topic-label','自分で入力'),entry.form);
-  root.append(random,custom);
-  return entry.input;
-}
-
 function hintGrid(hints,{review = false,result = false,change} = {}) {
   const grid = el('div','hint-grid');
   grid.style.setProperty('--hint-rows',Math.ceil(hints.length / 2));

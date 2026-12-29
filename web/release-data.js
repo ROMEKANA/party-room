@@ -82,7 +82,10 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'ゲーム設定と共通設定を初期化できるように',changes:[
+  {version:VERSION,title:'お題を決める画面を統一',changes:[
+    {description:'上段の候補を引き直して選ぶか、下段にお題を入力して確定できます。引き直しても入力中のお題は残ります。',gameIds:[TIER,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH]},
+  ]},
+  {version:'13.1.0',title:'ゲーム設定と共通設定を初期化できるように',changes:[
     {description:'対戦中以外、ホストはメニューの「ゲーム設定」から、そのゲームの設定を初期値に戻せます。',gameIds:GAME_IDS},
     {description:'「共通設定」から、履歴の保存期間と通信猶予を初期値に戻せます。',gameIds:[]},
   ]},
