@@ -3,7 +3,6 @@ import {connect,storedAvatarId,storedName} from './sync.js';
 import {PLAYER_NAME_ERROR,normalizePlayerName,resolveAvatarId,validPlayerName} from '../shared/core/player-profile.js';
 import {avatarPicker,renderPlayers,roomPlayer} from './player-display.js';
 import {GAMES} from './games.js';
-import {trackViewport} from './layout.js';
 import {trackComposition,trackTextInput} from './text-input.js';
 import {canOpenInputTest,showInputTest} from './input-check.js';
 import {VERSION} from './version.js';
@@ -14,7 +13,7 @@ import {clientGames} from './core/game-registration.js';
 import {registeredScreen} from './core/registered-screen.js';
 import {dialogs} from './dialogs.js';
 
-let state = null, lastScreen = '', joining = false, inputTestScope;
+let state = null, lastScreen = '', joining = false, inputTestScope, disposeInputTest;
 const textInput = trackTextInput();
 let activeRegistration, registeredView, registeredMount;
 let roomRoster, swap;
@@ -109,7 +108,6 @@ for (const id of ['settings','rules','menu','roundHistory']) $(id).onclick = ()=
 for (const id of ['brand-version','release-history']) {
   $(id).onclick = event=>panel.open('releaseHistory',{trigger:event.currentTarget.id});
 }
-trackViewport(document.documentElement,textInput.refresh);
 
 let wakeLock = null, wakeLockPending = false;
 async function keepScreenAwake() {
@@ -215,7 +213,7 @@ function openInputTest() {
   if (!canOpenInputTest(state) || $('notice').dataset.connection === 'true') return;
   inputTestScope = {scope:state.scope,me:state.me};
   render();
-  showInputTest($('input-test'),()=>closeInputTest(true));
+  disposeInputTest = showInputTest($('input-test'),()=>closeInputTest(true),textInput.diagnostics);
 }
 
 function closeInputTest(focus = false) {
@@ -230,6 +228,8 @@ function render() {
   const testingInput = Boolean(inputTestScope);
   const testScreen = $('input-test');
   if (!testingInput && !testScreen.hidden) {
+    disposeInputTest?.();
+    disposeInputTest = null;
     testScreen.hidden = true;
     testScreen.replaceChildren();
   }

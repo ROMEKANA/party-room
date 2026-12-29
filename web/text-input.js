@@ -1,10 +1,26 @@
+import {trackViewport} from './layout.js';
+
 const zoomTolerance = .01;
+const fieldSelector = '[data-keyboard-field]';
+const groupSelector = '[data-keyboard-group]';
+
+export function keyboardThreshold(baseline, wasOpen) {
+  return Math.max(wasOpen ? 64 : 88, baseline * (wasOpen ? .10 : .14));
+}
 
 export function keyboardVisible(view, baseline, {touch, focused, wasOpen = false} = {}) {
   if (!touch || !focused || Math.abs(view.scale - 1) > zoomTolerance) return false;
   if (view.keyboardHeight > 0) return true;
-  const threshold = Math.max(wasOpen ? 80 : 110, baseline * (wasOpen ? .12 : .18));
-  return baseline - view.height >= threshold;
+  return baseline - view.height >= keyboardThreshold(baseline,wasOpen);
+}
+
+export function keyboardBaseline(baselines, view, orientation) {
+  // The visual viewport can change width while the layout viewport stays put.
+  // Treat those offsets and width fluctuations as part of the same session.
+  const key = view.layoutWidth + ':' + orientation;
+  const baseline = Math.max(baselines.get(key) ?? 0,view.layoutHeight,view.height);
+  baselines.set(key,baseline);
+  return baseline;
 }
 
 export function visibleViewportBounds({width,height,offsetLeft,offsetTop,keyboardTop}) {
@@ -16,93 +32,90 @@ export function visibleViewportBounds({width,height,offsetLeft,offsetTop,keyboar
 }
 
 export function trackTextInput() {
+  const root = document.documentElement;
   const baselines = new Map();
-  const touch = matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const virtualKeyboard = navigator.virtualKeyboard;
   const overlay = document.getElementById('overlay');
-  let frame, field, dock, dockField, open = false;
+  let field, dock, dockField, lastRow, open = false, diagnostic;
 
   function release() {
     if (!dock) return;
     delete dockField.dataset.keyboardActive;
-    dockField = null;
     delete dock.dataset.keyboardDocked;
-    for (const name of ['left','width','bottom','height','reserve']) {
-      dock.style.removeProperty('--keyboard-' + name);
+    delete root.dataset.keyboardOpen;
+    for (const name of ['left','width','bottom','height']) {
+      root.style.removeProperty('--keyboard-' + name);
     }
-    dock = null;
+    dock = dockField = lastRow = null;
   }
 
   function update(view) {
     const active = document.activeElement;
-    const editing = active?.matches('[data-keyboard-field]') &&
+    const editing = active?.matches(fieldSelector) &&
       (active.matches('textarea') || active.type === 'text');
     field = editing ? active : null;
-    const group = field?.closest('[data-keyboard-group]');
-    if (document.hidden || Math.abs(view.scale - 1) > zoomTolerance) {
-      open = false;
-      release();
-      return;
-    }
-
-    // Measure each orientation and width independently. On Safari the layout
-    // viewport can stay full-sized while the visible viewport shrinks.
+    const group = field?.closest(groupSelector);
     const orientation = screen.orientation?.type ?? window.orientation ?? matchMedia('(orientation: landscape)').matches;
-    const key = Math.round(view.width) + ':' + orientation;
-    const baseline = Math.max(baselines.get(key) ?? 0, view.layoutHeight, view.height);
-    baselines.set(key,baseline);
+    const zoomed = Math.abs(view.scale - 1) > zoomTolerance;
+    const baseline = zoomed ? view.layoutHeight : keyboardBaseline(baselines,view,orientation);
     const keyboard = virtualKeyboard?.boundingRect;
-    const keyboardTop = keyboard?.height > 0 ? keyboard.top : null;
-    open = keyboardVisible({...view,keyboardHeight:keyboard?.height},baseline,
-      {touch,focused:editing,wasOpen:open && dock === group});
-    const usable = open && group && !field.readOnly && !field.matches(':disabled') &&
-      !field.closest('[hidden],[inert]') && field.getClientRects().length &&
-      !document.querySelector('dialog[open]') &&
-      (overlay.hidden || overlay.contains(group) && !overlay.classList.contains('peeking'));
-    if (!usable || dock !== group) release();
-    if (!usable) return;
-
-    const {left,width,bottom} = visibleViewportBounds({...view,keyboardTop});
-    if (bottom <= view.offsetTop) {
+    const wasOpen = open;
+    // Geometry belongs to the viewport, including during a switch of fields.
+    open = !document.hidden && keyboardVisible({...view,keyboardHeight:keyboard?.height},baseline,{
+      touch:matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0,
+      focused:editing || wasOpen,wasOpen,
+    });
+    const blocked = document.querySelector('dialog[open]') ||
+      !overlay.hidden && (!overlay.contains(group) || overlay.classList.contains('peeking'));
+    const bounds = visibleViewportBounds({...view,keyboardTop:keyboard?.height > 0 ? keyboard.top : null});
+    const height = bounds.bottom - view.offsetTop;
+    const reason = document.hidden ? '非表示' : zoomed ? 'ズーム中' : !open ? 'キーボードを検知せず' :
+      !group ? '対象欄にフォーカスなし' : blocked ? '別のダイアログを表示中' :
+      field.readOnly || field.matches(':disabled') ? '入力受付外' :
+      field.closest('[hidden],[inert]') || !field.getClientRects().length ? '対象欄を表示していない' :
+      height <= 0 ? '可視領域なし' : 'ドック中';
+    diagnostic = {...view,baseline,threshold:keyboardThreshold(baseline,wasOpen),open,reason};
+    if (reason !== 'ドック中') {
       release();
       return;
     }
-    if (!dock) {
-      dock = group;
-      dock.style.setProperty('--keyboard-reserve',dock.getBoundingClientRect().height + 'px');
-    }
+    if (dock !== group) release();
+    dock = group;
     if (dockField !== field) {
       if (dockField) delete dockField.dataset.keyboardActive;
       dockField = field;
       dockField.dataset.keyboardActive = '';
       dock.dataset.keyboardDocked = field.matches('textarea') ? 'multiline' : 'single';
+      root.dataset.keyboardOpen = dock.dataset.keyboardDocked;
     }
-    dock.style.setProperty('--keyboard-left',left + 'px');
-    dock.style.setProperty('--keyboard-width',width + 'px');
-    dock.style.setProperty('--keyboard-bottom',bottom + 'px');
-    dock.style.setProperty('--keyboard-height',bottom - view.offsetTop + 'px');
+    root.style.setProperty('--keyboard-left',bounds.left+'px');
+    root.style.setProperty('--keyboard-width',bounds.width+'px');
+    root.style.setProperty('--keyboard-bottom',bounds.bottom+'px');
+    root.style.setProperty('--keyboard-height',height+'px');
+
+    // In a multiple-field form, keep the label or answer target for the
+    // active field within the scroll region after switching focus.
+    const row = field.closest('[data-keyboard-row]');
+    const context = group.closest('[data-keyboard-context]');
+    if (row && context && row !== lastRow) {
+      const box = row.getBoundingClientRect();
+      const clip = context.getBoundingClientRect();
+      if (box.top < clip.top) context.scrollTop += box.top - clip.top;
+      else if (box.bottom > clip.bottom) context.scrollTop += Math.min(box.bottom - clip.bottom,box.top - clip.top);
+    }
+    lastRow = row;
   }
 
-  function refresh() {
-    if (frame != null || !window.visualViewport) return;
-    frame = requestAnimationFrame(()=>{
-      frame = null;
-      const {height,width,offsetLeft,offsetTop,scale} = window.visualViewport;
-      update({height,width,offsetLeft,offsetTop,scale,layoutHeight:document.documentElement.clientHeight});
-    });
-  }
-
+  const refresh = trackViewport(root,update);
   document.addEventListener('focusin',refresh);
   document.addEventListener('focusout',refresh);
   document.addEventListener('visibilitychange',()=>{
     if (document.hidden) release();
-    else refresh();
   });
-  // Keep focus until the real submit button's click. A blur on pointer-down
-  // can hide the keyboard and move the button before pointer-up on iOS.
+  // Keep focus until the real submit button's click.
   document.addEventListener('pointerdown',event=>{
     if (dock && field === document.activeElement &&
-        event.target.closest('[data-keyboard-submit]')?.closest('[data-keyboard-group]') === dock) {
+        event.target.closest?.('[data-keyboard-submit]')?.closest(groupSelector) === dock) {
       event.preventDefault();
     }
   });
@@ -115,9 +128,9 @@ export function trackTextInput() {
   mutations.observe(overlay,{attributes:true,attributeFilter:['class','hidden']});
 
   return {
-    refresh,
+    diagnostics:()=>diagnostic,
     end() {
-      if (document.activeElement?.matches('[data-keyboard-field]')) document.activeElement.blur();
+      if (document.activeElement?.matches(fieldSelector)) document.activeElement.blur();
       release();
     },
   };

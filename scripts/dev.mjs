@@ -63,6 +63,23 @@ const server = createServer(async (incoming,outgoing) => {
       method:incoming.method,headers:incoming.headers,
       ...(incoming.method === 'POST' ? {body:Buffer.concat(chunks)} : {}),
     });
+    // Browser regressions use the real client and API on the development server.
+    if (incoming.method === 'GET') {
+      const path = new URL(request.url).pathname;
+      const browserTests = {
+        '/_test/input': ['text/html', 'input-browser.html'],
+        '/_test/input.js': ['text/javascript', 'input-browser.js'],
+        '/_test/input-frame': ['text/html', null],
+      };
+      if (Object.hasOwn(browserTests,path)) {
+        const [mime,file] = browserTests[path];
+        const content = file ? readFileSync(new URL('./test-support/'+file,import.meta.url)) :
+          readFileSync('web/index.html','utf8').replace('<meta charset="utf-8">',
+            '<meta charset="utf-8"><base href="/"><script>parent.prepareInputFrame(window);</script>');
+        outgoing.writeHead(200,{'Content-Type':mime+';charset=utf-8','Cache-Control':'no-store'}).end(content);
+        return;
+      }
+    }
     const response = incoming.url.startsWith('/api/') ? await api(request,db) : staticResponse(request,assets);
     outgoing.writeHead(response.status,Object.fromEntries(response.headers));
     outgoing.end(Buffer.from(await response.arrayBuffer()));

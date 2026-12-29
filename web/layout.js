@@ -1,21 +1,28 @@
-export function trackViewport(root = document.documentElement, onUpdate = ()=>{}) {
+export function trackViewport(root, onUpdate) {
   const viewport = window.visualViewport;
-  if (!viewport) return;
+  let frame;
 
-  function update() {
-    onUpdate();
-    // Browser zoom must not feed back into the board's layout measurements.
-    if (Math.abs(viewport.scale - 1) > .01) return;
-    root.style.setProperty('--viewport',viewport.height+'px');
-    root.style.setProperty('--viewport-top',viewport.offsetTop+'px');
+  function refresh() {
+    if (frame != null) return;
+    frame = requestAnimationFrame(()=>{
+      frame = null;
+      const {clientWidth:layoutWidth,clientHeight:layoutHeight} = root;
+      const {height = layoutHeight,width = layoutWidth,offsetLeft = 0,offsetTop = 0,scale = 1} = viewport ?? {};
+      // Keep zoom from feeding back into the board's layout measurements.
+      if (Math.abs(scale - 1) <= .01) {
+        root.style.setProperty('--viewport',height+'px');
+        root.style.setProperty('--viewport-top',offsetTop+'px');
+      }
+      onUpdate({height,width,offsetLeft,offsetTop,scale,layoutWidth,layoutHeight,scrollY:window.scrollY});
+    });
   }
-  viewport.addEventListener('resize',update);
-  viewport.addEventListener('scroll',update);
-  window.addEventListener('pageshow',update);
-  window.addEventListener('resize',update);
-  window.addEventListener('scroll',update,{passive:true});
-  document.addEventListener('visibilitychange',()=>{
-    if (!document.hidden) update();
-  });
-  update();
+
+  viewport?.addEventListener('resize',refresh);
+  viewport?.addEventListener('scroll',refresh);
+  window.addEventListener('pageshow',refresh);
+  window.addEventListener('resize',refresh);
+  window.addEventListener('scroll',refresh,{passive:true});
+  document.addEventListener('visibilitychange',refresh);
+  refresh();
+  return refresh;
 }

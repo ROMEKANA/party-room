@@ -95,6 +95,7 @@ function answerForm(cards,onChange,submitAnswer) {
   submit.dataset.keyboardSubmit = '';
   const fields = [...cards].sort((a,b)=>a.number - b.number).map(card=>{
     const row = el('div','wavelength-answer-row');
+    row.dataset.keyboardRow = '';
     const field = textField(card.number+'の回答',ANSWER_LIMIT,onChange);
     const number = makeCard(card,'topic',{showOwner:false});
     row.append(number,field.input);
@@ -170,6 +171,7 @@ export function createScreen() {
       const timerPlace = el('div','wavelength-timer');
       const topic = el('div','wavelength-topic-place');
       const content = el('div','game-fill wavelength-content');
+      content.dataset.keyboardContent = '';
       const footer = el('div','game-footer wavelength-footer');
       root.append(header,timerPlace,topic,content,footer);
       const current = view = {header,content,footer};

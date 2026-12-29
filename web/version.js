@@ -1,4 +1,4 @@
-export const VERSION = '14.0.1';
+export const VERSION = '14.0.2';
 export const validVersion = value => typeof value === 'string' && /^\d+\.\d+\.\d+$/.test(value);
 
 export function newerVersion(candidate, current = VERSION) {

@@ -133,6 +133,7 @@ export function createScreen() {
       root.replaceChildren();
       const meta = el('div','unanimous-meta');
       const content = el('div','game-fill unanimous-center');
+      content.dataset.keyboardContent = '';
       const footer = el('div','game-footer unanimous-footer');
       root.append(meta,content,footer);
       const current = nodes = {meta,content,footer};

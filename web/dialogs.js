@@ -258,6 +258,7 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
     }
     dialog.append(head);
     const body = el('div','dialog-body');
+    body.dataset.keyboardContent = '';
     const alert = el('p','error',problem);
     alert.id = 'dialog-error';
     alert.setAttribute('role','alert');

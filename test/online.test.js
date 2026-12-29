@@ -1304,9 +1304,10 @@ test('version negotiation, strict screen scope and safe handling of stored legac
 
 test('update information keeps every past release and filters shared changes by game',()=>{
   const all = releaseEntries();
-  assert.equal(all[0].title,'「全員一致ゲーム」にメンバーを比べるお題を追加');
-  assert.equal(all[1].title,'「個人クイズ」を追加');
-  assert.deepEqual(releaseEntries(PERSONAL_QUIZ).map(entry=>entry.version),['14.0.0','13.1.0']);
+  assert.equal(all[0].title,'キーボード表示中のテキスト入力を安定化');
+  assert.equal(all[1].title,'「全員一致ゲーム」にメンバーを比べるお題を追加');
+  assert.equal(all[2].title,'「個人クイズ」を追加');
+  assert.deepEqual(releaseEntries(PERSONAL_QUIZ).map(entry=>entry.version),[VERSION,'14.0.0','13.1.0']);
   const topicRelease = '13.1.1';
   const resetRelease = '13.1.0';
   const soundsRelease = '9.2.0';
@@ -1315,7 +1316,7 @@ test('update information keeps every past release and filters shared changes by 
   const avatarRelease = '5.1.0';
   const retainedTierReleases = all.filter(entry=>entry.version==='2.0.2' || /^([01]\.|2\.0\.[01]$)/.test(entry.version));
   const byVersion = Object.fromEntries(all.map(entry=>[entry.version,entry]));
-  assert.deepEqual(tier.map(entry=>entry.version),[topicRelease,resetRelease,'11.1.0','10.1.0',soundsRelease,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
+  assert.deepEqual(tier.map(entry=>entry.version),[VERSION,topicRelease,resetRelease,'11.1.0','10.1.0',soundsRelease,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
   assert.deepEqual(circle.map(entry=>entry.version),[resetRelease,soundsRelease,avatarRelease,'2.0.2','2.0.0']);
   assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),[resetRelease,soundsRelease,'6.1.1','6.1.0',avatarRelease,'3.0.0']);
   assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[resetRelease,soundsRelease,'9.1.0','6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
@@ -1324,12 +1325,12 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),[resetRelease,soundsRelease,'7.0.0']);
   assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[resetRelease,soundsRelease,'9.1.2','8.0.0']);
   assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[resetRelease,soundsRelease,'9.1.2','9.1.1','9.0.0']);
-  assert.deepEqual(all.slice(0,30).map(entry=>entry.version),
-    [VERSION,'14.0.0',topicRelease,resetRelease,'13.0.1','13.0.0','12.0.0','11.1.1','11.1.0','11.0.1','11.0.0','10.1.0','10.0.0',soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0']);
+  assert.deepEqual(all.slice(0,31).map(entry=>entry.version),
+    [VERSION,'14.0.1','14.0.0',topicRelease,resetRelease,'13.0.1','13.0.0','12.0.0','11.1.1','11.1.0','11.0.1','11.0.0','10.1.0','10.0.0',soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0']);
   assert.deepEqual(releaseEntries(BLACK_WHITE_WAR).map(entry=>entry.version),[resetRelease,'10.0.0']);
-  assert.deepEqual(releaseEntries(HINT_GAME).map(entry=>entry.version),[topicRelease,resetRelease,'11.1.0','11.0.1','11.0.0']);
-  assert.deepEqual(releaseEntries(UNANIMOUS_GAME).map(entry=>entry.version),[VERSION,topicRelease,resetRelease,'12.0.0']);
-  assert.deepEqual(releaseEntries(NUMBER_WAVELENGTH).map(entry=>entry.version),[topicRelease,resetRelease,'13.0.0']);
+  assert.deepEqual(releaseEntries(HINT_GAME).map(entry=>entry.version),[VERSION,topicRelease,resetRelease,'11.1.0','11.0.1','11.0.0']);
+  assert.deepEqual(releaseEntries(UNANIMOUS_GAME).map(entry=>entry.version),[VERSION,'14.0.1',topicRelease,resetRelease,'12.0.0']);
+  assert.deepEqual(releaseEntries(NUMBER_WAVELENGTH).map(entry=>entry.version),[VERSION,topicRelease,resetRelease,'13.0.0']);
   assert.deepEqual(byVersion[topicRelease].changes.map(change=>change.gameIds),[['tier',HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH]]);
   assert.deepEqual(byVersion[resetRelease].changes.map(change=>change.gameIds),[GAME_IDS,[]]);
   assert.equal(byVersion['11.1.1'].title,'開発基盤の整理');
@@ -1368,7 +1369,7 @@ test('update information keeps every past release and filters shared changes by 
   assert.equal(byVersion['4.0.0'].title,'「真・名前の知らないあのゲーム」を追加');
   assert.equal(byVersion['3.0.0'].title,'『名前の知らないあのゲーム』を追加');
   assert.ok(byVersion['2.0.3'].changes.every(change=>change.gameIds.length===0));
-  assert.deepEqual(tier.slice(6,8).map(entry=>entry.version),['2.0.2','2.0.1']);
+  assert.deepEqual(tier.slice(7,9).map(entry=>entry.version),['2.0.2','2.0.1']);
   const previous = tier.find(entry=>entry.version==='2.0.0');
   const shared = previous.changes.find(change=>change.gameIds.includes('circle-cross'));
   assert.ok(circle.find(entry=>entry.version===previous.version).changes.includes(shared));

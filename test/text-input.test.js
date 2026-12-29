@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {keyboardVisible,trackComposition,visibleViewportBounds} from '../web/text-input.js';
+import {keyboardBaseline,keyboardVisible,trackComposition,visibleViewportBounds} from '../web/text-input.js';
 import {canOpenInputTest} from '../web/input-check.js';
 
 const focused = {touch:true,focused:true};
@@ -16,9 +16,22 @@ test('keyboard detection uses viewport contraction, touch capability and editabl
 });
 
 test('keyboard remains open through intermediate frames, then releases at normal height',()=>{
-  assert.equal(keyboardVisible(view(660),780,focused),false);
-  assert.equal(keyboardVisible(view(660),780,{...focused,wasOpen:true}),true);
+  assert.equal(keyboardVisible(view(680),780,focused),false);
+  assert.equal(keyboardVisible(view(680),780,{...focused,wasOpen:true}),true);
   assert.equal(keyboardVisible(view(750),780,{...focused,wasOpen:true}),false);
+});
+
+test('baseline is shared across visual width jitter but isolated across layout widths and orientations',()=>{
+  const baselines = new Map();
+  const portrait = {layoutWidth:320,layoutHeight:568,width:320,height:568};
+  assert.equal(keyboardBaseline(baselines,portrait,'portrait'),568);
+  const open = {...portrait,layoutHeight:205,width:319,height:205};
+  const baseline = keyboardBaseline(baselines,open,'portrait');
+  assert.equal(baseline,568);
+  assert.equal(keyboardVisible({...open,scale:1},baseline,focused),true);
+  assert.equal(keyboardBaseline(baselines,{...open,layoutWidth:568},'landscape'),205);
+  assert.equal(keyboardVisible(view(482),568,focused),false);
+  assert.equal(keyboardVisible(view(478),568,focused),true);
 });
 
 test('dock geometry uses the visible origin and the uppermost occlusion',()=>{

@@ -177,6 +177,7 @@ export function hintUI() {
       key = screen;
       root.replaceChildren();
       const center = el('div','game-fill hint-center');
+      center.dataset.keyboardContent = '';
       const footer = el('div','game-footer hint-footer');
       const score = el('div','hint-score-slot');
       root.append(score,center,footer);

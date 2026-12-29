@@ -116,6 +116,7 @@ export function createScreen() {
     root.replaceChildren();
     const heading = el('strong','quiz-round','ラウンド '+r.number);
     const content = el('div','game-fill quiz-content');
+    content.dataset.keyboardContent = '';
     const footer = el('div','game-footer quiz-footer');
     root.append(heading,content,footer);
     const current = nodes = {content,footer};
