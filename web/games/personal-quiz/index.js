@@ -19,6 +19,22 @@ const recovery = {
   },
 };
 
+function showScore(entry,{quizScores}) {
+  if (entry.participation !== 'player') return entry;
+  const score = quizScores && Object.hasOwn(quizScores,entry.id) ? quizScores[entry.id] : 0;
+  entry.score = score+'点';
+  entry.scoreLabel = entry.score;
+  return entry;
+}
+
+function showScoreAndRoles(entry,state) {
+  showScore(entry,state);
+  if (entry.participation !== 'player' || state.round.departed?.includes(entry.id)) return entry;
+  if (entry.id === state.round.parent) entry.roles.push('親');
+  if (entry.id === state.round.setter) entry.roles.push('お題決定者');
+  return entry;
+}
+
 export const personalQuiz = {
   id:PERSONAL_QUIZ,create:createScreen,screen:{playClass:'quiz-screen',ownsRound:true},
   resultButton:'続ける',recovery,
@@ -33,18 +49,7 @@ export const personalQuiz = {
     ['役割交代','通常はプレイヤー順で交代し、親の次の人がお題決定者です。ホストは次の役割を指名できます。累計はロビーに戻るまで引き継ぎます。'],
   ],
   history,
-  playerOutsideRound:true,
-  player(entry,state) {
-    if (entry.participation !== 'player') return entry;
-    const {round,quizScores} = state;
-    entry.score = (Object.hasOwn(quizScores,entry.id) ? quizScores[entry.id] : 0)+'点';
-    entry.scoreLabel = entry.score;
-    if (round && !round.departed.includes(entry.id)) {
-      if (entry.id === round.parent) entry.roles.push('親');
-      if (entry.id === round.setter) entry.roles.push('お題決定者');
-    }
-    return entry;
-  },
+  player:showScoreAndRoles,playerOnResult:showScoreAndRoles,playerOutsideRound:showScore,
   autoPanel:s=>s.round?.phase === 'topic' && s.round.candidate ? {kind:'quizTopic'} : null,
   panels:{quizTopic:{topicPicker,title:r=>r.parent+'さんについてのお題を決めてください'}},
   operations:{

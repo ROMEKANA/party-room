@@ -20,6 +20,11 @@ const recovery = {
 };
 
 let lastNotice = -Infinity;
+function showTopicSetter(entry,{round}) {
+  if (entry.id === round.topicSetter) entry.roles.push('お題決定者');
+  return entry;
+}
+
 export const unanimous = {
   id:UNANIMOUS_GAME,create:createScreen,screen:{playClass:'unanimous-screen',ownsRound:true},
   recovery,resultButton:'続ける',
@@ -45,10 +50,7 @@ export const unanimous = {
     ['次のラウンド','お題決定者はプレイヤー順で交代します。成功率や連続成功はロビーに戻るまで引き継ぎ、各ラウンドは対戦履歴から確認できます。'],
   ],
   history,
-  player(entry,state) {
-    if (entry.id === state.round.topicSetter) entry.roles.push('お題決定者');
-    return entry;
-  },
+  player:showTopicSetter,playerOnResult:showTopicSetter,
   autoPanel:s=>s.round?.phase === 'topic' && s.round.candidate ? {kind:'unanimousTopic'} : null,
   panels:{unanimousTopic:{topicPicker}},
   operations:{

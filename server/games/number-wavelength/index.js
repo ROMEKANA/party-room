@@ -8,6 +8,7 @@ const read = s=>restoreDeclaredSettings(WAVELENGTH_FIELDS,s.wavelengthSettings,c
 const operations = ['wavelengthReroll','wavelengthTopic','wavelengthAnswer','wavelengthReveal'];
 
 export const numberWavelength = {
+  resultParticipants:true,
   id:NUMBER_WAVELENGTH,meta:WAVELENGTH_META,minimumClient:'13.0.0',
   continueOnDisconnect:true,rejectActionOnFinish:true,
   settings:{storageKey:'wavelengthSettings',read,apply(s,patch) {

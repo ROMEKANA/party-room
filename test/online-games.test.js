@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {displayedPlayers} from '../scripts/test-support/player-display.mjs';
 import {VERSION} from '../web/version.js';
 import {ADVANCED_MEMORY_BATTLE,BLACK_WHITE_WAR,HINT_GAME,MEMORY_BATTLE,WEREWOLF} from '../web/games.js';
 import {TURN_GRACE_DEFAULTS} from '../shared/core/time-settings.js';
@@ -110,6 +111,8 @@ test('werewolf finalizes once, retains cumulative points across matches, and res
   assert.deepEqual(finished.map(response=>response.status),[200,200]);
   const r = finished[0].state.round;
   assert.equal(r.winner,'citizen');
+  assert.ok(displayedPlayers(finished[0].state).every(p=>p.mark === null &&
+    p.score === undefined && !p.roles.includes('死亡')));
   assert.equal(Object.values(r.scores).filter(p=>p.earned===4).length,3);
   const firstHistory = (await host.history(r.id)).record;
   assert.deepEqual(firstHistory.scores,r.scores);
@@ -766,6 +769,10 @@ test('hint game isolates private fields by authenticated seat and commits exactl
   assert.deepEqual(finished.hintScore,{correct:1,total:1});
   assert.equal(finished.round.hints[1].text,'内緒のヒント');
   assert.equal(finished.round.topic,'青い惑星');
+  const entries = displayedPlayers(finished);
+  assert.deepEqual(entries.filter(p=>p.roles.includes('回答者')).map(p=>p.id),[answerer.name]);
+  assert.deepEqual(entries.filter(p=>p.roles.includes('お題決定者')).map(p=>p.id),[setter.name]);
+  assert.ok(entries.every(p=>p.mark === null));
   assert.equal((await watcher.send('start')).status,409);
   const list = (await watcher.history()).record;
   assert.equal(list.length,1);
@@ -869,6 +876,7 @@ test('hint series rotates and consumes role overrides, avoids used topics, and r
   const next = (await host.send('start')).state;
   assert.equal(next.round.answerer,fourth.name);
   assert.equal(next.round.topicSetter,second.name);
+  assert.deepEqual(displayedPlayers(next).filter(p=>p.roles.includes('回答者')).map(p=>p.id),[fourth.name]);
   assert.notEqual((await second.state()).round.candidate,draw);
   assert.equal((await host.send('lobby')).status,200);
   assert.equal(Object.hasOwn(h.raw(),'hintSession'),false);
@@ -908,6 +916,8 @@ test('hint game delegates judging after a departure, removes departed secrets, a
   const history = (await writer.history(result.round.id)).record;
   assert.equal(history.originalSetter,setter.name);
   assert.equal(history.substitute,delegate.name);
+  assert.deepEqual(displayedPlayers(result).filter(p=>p.roles.includes('お題決定者')).map(p=>p.id),[delegate.name]);
+  assert.equal(result.players.find(p=>p.id === setter.name).resultParticipant,undefined);
   assert.deepEqual(result.hintScore,{correct:1,total:1});
 });
 

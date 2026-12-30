@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {displayedPlayers} from '../scripts/test-support/player-display.mjs';
 import {readFileSync} from 'node:fs';
 import worker from '../dist/server/index.js';
 import {releaseEntries} from '../web/release-data.js';
@@ -176,8 +177,12 @@ test('mode 2 perfect and accuracy through independent HTTP sessions',async()=>{
     }
     await resumed.send('submit');
     if (mode2Rule==='perfect') await activeHost.send('next');
-    r=(await resumed.state()).round;
+    const result = await resumed.state();
+    r = result.round;
     assert.equal(r.phase,'result');
+    const entries = displayedPlayers(result);
+    assert.deepEqual(entries.filter(p=>p.roles.includes('親')).map(p=>p.id),[parent.name]);
+    assert.ok(entries.every(p=>p.mark === null && !p.roles.includes('手番')));
     assert.equal(r.result.win,true);
     assert.ok(r.cards.every(c=>c.answer===c.placed));
     assert.deepEqual([r.lives,r.initialLives],[1,initial]);
@@ -273,6 +278,7 @@ test('mode 3 hides topics and authors until results, with incremental placement 
   await fallback.send('judge',{win:true});
   assert.equal((await parent.state()).round.topic,topic);
   const final=await parent.state();
+  assert.deepEqual(displayedPlayers(final).filter(p=>p.roles.includes('親')).map(p=>p.id),[parent.name]);
   assert.deepEqual(
     final.round.cards.map(c=>c.owner).sort(),
     h.raw().round.cards.map(c=>c.owner).sort(),
@@ -321,8 +327,11 @@ test('ten players complete a hard 100-card mode 1 round and every card appears o
     assert.ok(votes.every(v=>v.status===200));
     assert.equal((await host.send('next')).status,200);
   }
-  const r=(await host.state()).round;
+  const result = await host.state();
+  const r = result.round;
   assert.equal(r.phase,'result');
+  assert.ok(displayedPlayers(result).every(p=>p.mark === null &&
+    !p.roles.some(role=>['親','手番','お題決定者'].includes(role))));
   assert.equal(r.fixed,100);
   assert.equal(new Set(r.cards.map(c=>c.id)).size,100);
   assert.equal(new Set(r.cards.map(c=>c.placed)).size,7);
@@ -855,8 +864,11 @@ test('consensus isolates HTTP views, compares finalized boards, and saves one co
     assert.deepEqual((await host.history()).record,[]);
     const finished = await Promise.all([b.send('submit'),c.send('submit')]);
     assert.ok(finished.every(response=>response.status===200));
-    const result = (await host.state()).round;
+    const final = await host.state();
+    const result = final.round;
     assert.equal(result.phase,'result');
+    assert.ok(displayedPlayers(final).every(p=>p.mark === null &&
+      !p.roles.some(role=>['親','手番','お題決定者'].includes(role))));
     assert.equal(result.result.win,!withMismatch);
     assert.equal(result.result.matched,withMismatch?5:6);
     assert.deepEqual(result.result.mismatched,withMismatch?[order[0]]:[]);
@@ -981,9 +993,17 @@ test('Circle & Cross keeps hosted rules and hand privacy through takeover and st
   await challenge(0);
   assert.equal((await challenger.send('next')).status,200);
   await challenge(0);
-  const result = (await host.state()).round;
+  const final = await host.state();
+  const result = final.round;
   assert.equal(result.phase,'finished');
   assert.equal(result.winner,initial.parent);
+  const entries = displayedPlayers(final);
+  assert.deepEqual(entries.filter(p=>p.roles.includes('親')).map(p=>p.id),[challenger.name]);
+  assert.ok(entries.every(p=>p.mark === null && !p.roles.includes('手番')));
+  const next = (await host.send('start')).state;
+  assert.notEqual(next.round.id,result.id);
+  assert.deepEqual(displayedPlayers(next).filter(p=>p.roles.includes('親')).map(p=>p.id),
+    [next.round.players[next.round.parent].name]);
   const saved = (await guest.history(result.id)).record;
   assert.equal(saved.gameId,'circle-cross');
   assert.equal(saved.winner,challenger.name);
@@ -1305,14 +1325,18 @@ test('version negotiation, strict screen scope and safe handling of stored legac
 test('update information keeps every past release and filters shared changes by game',()=>{
   const all = releaseEntries();
   const inputRelease = '14.0.2';
-  assert.equal(all[0].title,'全員一致ゲームで回答カードをめくれるように');
-  assert.deepEqual(all[0].changes.map(change=>change.gameIds),[[UNANIMOUS_GAME],[UNANIMOUS_GAME]]);
-  assert.equal(all[1].title,'ホストのアイコンからプレイヤー順をシャッフル');
-  assert.deepEqual(all[1].changes.map(change=>change.gameIds),[[]]);
-  assert.equal(all[2].title,'キーボード表示中のテキスト入力を安定化');
-  assert.equal(all[3].title,'「全員一致ゲーム」にメンバーを比べるお題を追加');
-  assert.equal(all[4].title,'「個人クイズ」を追加');
-  assert.deepEqual(releaseEntries(PERSONAL_QUIZ).map(entry=>entry.version),[inputRelease,'14.0.0','13.1.0']);
+  const byVersion = Object.fromEntries(all.map(entry=>[entry.version,entry]));
+  assert.equal(all[0].title,'結果画面にラウンドの役割を表示');
+  assert.deepEqual(all[0].changes.map(change=>change.gameIds),
+    [['tier','circle-cross',HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH,PERSONAL_QUIZ]]);
+  assert.equal(byVersion['14.0.4'].title,'全員一致ゲームで回答カードをめくれるように');
+  assert.deepEqual(byVersion['14.0.4'].changes.map(change=>change.gameIds),[[UNANIMOUS_GAME],[UNANIMOUS_GAME]]);
+  assert.equal(byVersion['14.0.3'].title,'ホストのアイコンからプレイヤー順をシャッフル');
+  assert.deepEqual(byVersion['14.0.3'].changes.map(change=>change.gameIds),[[]]);
+  assert.equal(byVersion[inputRelease].title,'キーボード表示中のテキスト入力を安定化');
+  assert.equal(byVersion['14.0.1'].title,'「全員一致ゲーム」にメンバーを比べるお題を追加');
+  assert.equal(byVersion['14.0.0'].title,'「個人クイズ」を追加');
+  assert.deepEqual(releaseEntries(PERSONAL_QUIZ).map(entry=>entry.version),[VERSION,inputRelease,'14.0.0','13.1.0']);
   const topicRelease = '13.1.1';
   const resetRelease = '13.1.0';
   const soundsRelease = '9.2.0';
@@ -1320,9 +1344,8 @@ test('update information keeps every past release and filters shared changes by 
   const circle = releaseEntries('circle-cross');
   const avatarRelease = '5.1.0';
   const retainedTierReleases = all.filter(entry=>entry.version==='2.0.2' || /^([01]\.|2\.0\.[01]$)/.test(entry.version));
-  const byVersion = Object.fromEntries(all.map(entry=>[entry.version,entry]));
-  assert.deepEqual(tier.map(entry=>entry.version),[inputRelease,topicRelease,resetRelease,'11.1.0','10.1.0',soundsRelease,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
-  assert.deepEqual(circle.map(entry=>entry.version),[resetRelease,soundsRelease,avatarRelease,'2.0.2','2.0.0']);
+  assert.deepEqual(tier.map(entry=>entry.version),[VERSION,inputRelease,topicRelease,resetRelease,'11.1.0','10.1.0',soundsRelease,avatarRelease,...retainedTierReleases.map(entry=>entry.version)]);
+  assert.deepEqual(circle.map(entry=>entry.version),[VERSION,resetRelease,soundsRelease,avatarRelease,'2.0.2','2.0.0']);
   assert.deepEqual(releaseEntries(BATTLE).map(entry=>entry.version),[resetRelease,soundsRelease,'6.1.1','6.1.0',avatarRelease,'3.0.0']);
   assert.deepEqual(releaseEntries(JOB_BATTLE).map(entry=>entry.version),[resetRelease,soundsRelease,'9.1.0','6.1.1','6.1.0',avatarRelease,'4.0.1','4.0.0']);
   assert.deepEqual(releaseEntries(NUMBER_CLASH).map(entry=>entry.version),[resetRelease,soundsRelease,'6.1.1',avatarRelease,'5.0.0']);
@@ -1330,12 +1353,12 @@ test('update information keeps every past release and filters shared changes by 
   assert.deepEqual(releaseEntries(WEREWOLF).map(entry=>entry.version),[resetRelease,soundsRelease,'7.0.0']);
   assert.deepEqual(releaseEntries(MEMORY_BATTLE).map(entry=>entry.version),[resetRelease,soundsRelease,'9.1.2','8.0.0']);
   assert.deepEqual(releaseEntries(ADVANCED_MEMORY_BATTLE).map(entry=>entry.version),[resetRelease,soundsRelease,'9.1.2','9.1.1','9.0.0']);
-  assert.deepEqual(all.slice(0,33).map(entry=>entry.version),
-    [VERSION,'14.0.3',inputRelease,'14.0.1','14.0.0',topicRelease,resetRelease,'13.0.1','13.0.0','12.0.0','11.1.1','11.1.0','11.0.1','11.0.0','10.1.0','10.0.0',soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0']);
+  assert.deepEqual(all.slice(0,34).map(entry=>entry.version),
+    [VERSION,'14.0.4','14.0.3',inputRelease,'14.0.1','14.0.0',topicRelease,resetRelease,'13.0.1','13.0.0','12.0.0','11.1.1','11.1.0','11.0.1','11.0.0','10.1.0','10.0.0',soundsRelease,'9.1.2','9.1.1','9.1.0','9.0.1','9.0.0','8.0.0','7.0.0','6.1.1','6.1.0','6.0.0',avatarRelease,'5.0.0','4.1.1','4.0.1','4.0.0','3.0.0']);
   assert.deepEqual(releaseEntries(BLACK_WHITE_WAR).map(entry=>entry.version),[resetRelease,'10.0.0']);
-  assert.deepEqual(releaseEntries(HINT_GAME).map(entry=>entry.version),[inputRelease,topicRelease,resetRelease,'11.1.0','11.0.1','11.0.0']);
-  assert.deepEqual(releaseEntries(UNANIMOUS_GAME).map(entry=>entry.version),[VERSION,inputRelease,'14.0.1',topicRelease,resetRelease,'12.0.0']);
-  assert.deepEqual(releaseEntries(NUMBER_WAVELENGTH).map(entry=>entry.version),[inputRelease,topicRelease,resetRelease,'13.0.0']);
+  assert.deepEqual(releaseEntries(HINT_GAME).map(entry=>entry.version),[VERSION,inputRelease,topicRelease,resetRelease,'11.1.0','11.0.1','11.0.0']);
+  assert.deepEqual(releaseEntries(UNANIMOUS_GAME).map(entry=>entry.version),[VERSION,'14.0.4',inputRelease,'14.0.1',topicRelease,resetRelease,'12.0.0']);
+  assert.deepEqual(releaseEntries(NUMBER_WAVELENGTH).map(entry=>entry.version),[VERSION,inputRelease,topicRelease,resetRelease,'13.0.0']);
   assert.deepEqual(byVersion[topicRelease].changes.map(change=>change.gameIds),[['tier',HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH]]);
   assert.deepEqual(byVersion[resetRelease].changes.map(change=>change.gameIds),[GAME_IDS,[]]);
   assert.equal(byVersion['11.1.1'].title,'開発基盤の整理');
@@ -1374,7 +1397,7 @@ test('update information keeps every past release and filters shared changes by 
   assert.equal(byVersion['4.0.0'].title,'「真・名前の知らないあのゲーム」を追加');
   assert.equal(byVersion['3.0.0'].title,'『名前の知らないあのゲーム』を追加');
   assert.ok(byVersion['2.0.3'].changes.every(change=>change.gameIds.length===0));
-  assert.deepEqual(tier.slice(7,9).map(entry=>entry.version),['2.0.2','2.0.1']);
+  assert.deepEqual(tier.filter(entry=>['2.0.2','2.0.1'].includes(entry.version)).map(entry=>entry.version),['2.0.2','2.0.1']);
   const previous = tier.find(entry=>entry.version==='2.0.0');
   const shared = previous.changes.find(change=>change.gameIds.includes('circle-cross'));
   assert.ok(circle.find(entry=>entry.version===previous.version).changes.includes(shared));

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {displayedPlayers} from '../scripts/test-support/player-display.mjs';
 import {harness} from '../scripts/test-support/online.mjs';
 import {GAME_IDS} from '../web/games.js';
 import {ANSWER_LIMIT,PERSONAL_QUIZ,TOPIC_LIMIT,quizText} from '../shared/games/personal-quiz/settings.js';
@@ -101,11 +102,17 @@ test('conditional nominations are consumed once and rearrange only the game rota
     const result = await finishRound(h,host,players);
     assert.equal(result.round.number,index+1);
     assert.deepEqual([result.round.parent,result.round.setter],[parent,setter]);
+    const entries = displayedPlayers(result);
+    assert.deepEqual(entries.filter(p=>p.roles.includes('親')).map(p=>p.id),[parent]);
+    assert.deepEqual(entries.filter(p=>p.roles.includes('お題決定者')).map(p=>p.id),[setter]);
+    assert.ok(entries.every(p=>p.mark === null && p.score === (result.quizScores[p.id] ?? 0)+'点'));
     assert.deepEqual(result.players.map(p=>p.id),names.slice(0,5));
     assert.deepEqual(result.roundPlayers.map(p=>p.id),['A','B','E','C','D']);
     assert.deepEqual(result.quizSettings,{...defaults,seconds:null});
   }
   const before = await ok(host,'backSettings');
+  assert.ok(displayedPlayers(before).every(p=>p.roles.every(role=>role === 'ホスト') &&
+    p.score === (before.quizScores[p.id] ?? 0)+'点'));
   const reset = await h.req('action',payload(before,'resetGameSettings'),host.token);
   assert.equal(reset.status,200);
   assert.deepEqual(reset.state.quizScores,before.quizScores);

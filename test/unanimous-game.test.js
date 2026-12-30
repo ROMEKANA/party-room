@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {displayedPlayers} from '../scripts/test-support/player-display.mjs';
 import {harness} from '../scripts/test-support/online.mjs';
 import {roundText,UNANIMOUS_GAME} from '../shared/games/unanimous-game/settings.js';
 import {TOPICS_BY_MODE} from '../server/games/unanimous-game/topics.js';
@@ -42,11 +43,15 @@ const answer = (player,state,text,automatic = false)=>ok(player,'unanimousAnswer
 async function finish(h,host,players,success) {
   const initial = await ok(host,'start');
   const setter = players.find(p=>p.name === initial.round.topicSetter);
+  assert.deepEqual(displayedPlayers(initial).filter(p=>p.roles.includes('お題決定者')).map(p=>p.id),[setter.name]);
   const active = await openAnswers(h,setter);
   await Promise.all(players.map(p=>answer(p,active,'同じ')));
   h.advance(active.common.graceMs);
   await ok(setter,'unanimousReveal',{player:null});
   const result = await ok(setter,'unanimousJudge',{success});
+  const entries = displayedPlayers(result);
+  assert.deepEqual(entries.filter(p=>p.roles.includes('お題決定者')).map(p=>p.id),[setter.name]);
+  assert.ok(entries.every(p=>p.mark === null));
   return {setter,result};
 }
 
@@ -346,4 +351,71 @@ test('public audio derives from public phases and accepted operations',()=>{
   assert.equal(publicSound(state({phase:'result',outcome:{success:false}},false),published),'miss');
   assert.equal(actionSound(UNANIMOUS_GAME,'unanimousReroll'),'select');
   assert.equal(actionSound(UNANIMOUS_GAME,'unanimousAnswer'),'confirm');
+});
+
+test('result roles follow original room seats through disconnect, rejoin, rotation and formal exit',async t=>{
+  const {h,host,people,guest} = await setup(t,3,{setter:'P1',seconds:null},true);
+  const [,setter,nextHost] = people;
+  const {result} = await finish(h,host,people,true);
+  const rolesOf = (state,id)=>displayedPlayers(state).find(p=>p.id === id)?.roles;
+  const topicRole = 'お題決定者';
+
+  h.advance(16_000);
+  const offline = await guest.state();
+  assert.deepEqual(rolesOf(offline,setter.name),['切断中',topicRole]);
+  const recovered = await h.join(setter.name);
+  assert.deepEqual(rolesOf(await recovered.state(),setter.name),[topicRole]);
+  assert.equal((await setter.get()).status,401);
+
+  await nextHost.state();
+  await ok(host,'transfer',{player:nextHost.name});
+  await ok(nextHost,'swapPlayers',{player:setter.name,other:nextHost.name});
+  await ok(nextHost,'settings',{settings:{setter:nextHost.name}});
+  assert.deepEqual(rolesOf(await guest.state(),setter.name),[topicRole]);
+  await ok(nextHost,'participation',{player:setter.name,spectating:true});
+  assert.deepEqual(rolesOf(await guest.state(),setter.name),['観戦者']);
+  await ok(nextHost,'participation',{player:setter.name,spectating:false});
+  assert.deepEqual(rolesOf(await guest.state(),setter.name),[topicRole]);
+
+  const newcomer = await h.join('New');
+  assert.deepEqual(rolesOf(await newcomer.state(),newcomer.name),[]);
+  await ok(recovered,'leave');
+  assert.equal(rolesOf(await guest.state(),setter.name),undefined);
+  const namesake = await h.join(setter.name);
+  const after = await namesake.state();
+  assert.deepEqual(rolesOf(after,setter.name),[]);
+  assert.equal(after.round.topicSetter,setter.name);
+  assert.deepEqual(after.roundPlayers.map(p=>p.id),result.roundPlayers.map(p=>p.id));
+  assert.equal((await namesake.history(result.round.id)).status,200);
+  assert.equal((await namesake.send('start')).status,409);
+
+  const next = await ok(nextHost,'start');
+  assert.notEqual(next.round.id,result.round.id);
+  assert.deepEqual(rolesOf(next,nextHost.name),['ホスト',topicRole]);
+  assert.deepEqual(rolesOf(next,setter.name),[]);
+  const lobby = await ok(nextHost,'lobby');
+  assert.ok(displayedPlayers(lobby).every(p=>!p.roles.includes(topicRole)));
+});
+
+test('older in-progress rounds gain result roles and older completed rounds handle missing seat data',async t=>{
+  const {h,host,people} = await setup(t,2,{setter:'P0'});
+  const initial = await ok(host,'start');
+  const omitSeatData = ()=>{
+    const state = h.raw();
+    delete state.round.resultSeatReplacements;
+    h.sqlite.prepare('UPDATE room SET state=?, revision=revision+1').run(JSON.stringify(state));
+  };
+  omitSeatData();
+  const active = await openAnswers(h,host);
+  assert.equal(active.round.id,initial.round.id);
+  await Promise.all(people.map(p=>answer(p,active,'同じ')));
+  h.advance(active.common.graceMs);
+  await ok(host,'unanimousReveal',{player:null});
+  const result = await ok(host,'unanimousJudge',{success:true});
+  assert.deepEqual(displayedPlayers(result)[0].roles,['ホスト','お題決定者']);
+  omitSeatData();
+  const legacy = await host.state();
+  assert.equal(legacy.round.id,result.round.id);
+  assert.deepEqual(displayedPlayers(legacy)[0].roles,['ホスト']);
+  assert.equal((await host.history(initial.round.id)).status,200);
 });

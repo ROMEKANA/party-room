@@ -33,6 +33,9 @@ export function prepareRoom(s,games) {
     if (settings && settings.restore !== false && (settings.always || Object.hasOwn(s,settings.storageKey))) s[settings.storageKey] = settings.read(s);
     game.prepareRoom?.(s);
   }
+  if (games?.get(s.game)?.resultParticipants && playing(s,games) && !Array.isArray(s.round.resultSeatReplacements)) {
+    s.round.resultSeatReplacements = [];
+  }
   delete s.legacyRound;
 }
 function resetEmpty(s,games) {
@@ -152,7 +155,9 @@ export function join(s, name, now, token, avatarId,games) {
     const free = Array.from({length:ROOM_MAX}, (_,i) => i).filter(color => !used.has(color));
     const historical = new Set(s.players.map(person => person.color));
     const color = p && free.includes(p.color) ? p.color : free.find(value => !historical.has(value)) ?? free[0];
-    if (!p || (!playing(s,games) && !protectedSeat)) {
+    if (!p || (!active && !protectedSeat)) {
+      const replacements = s.round?.resultSeatReplacements;
+      if (Array.isArray(replacements) && s.round.ids.includes(id) && !replacements.includes(id)) replacements.push(id);
       s.players = s.players.filter(person => person !== p);
       p = {id,color,participation:playing(s,games) ? 'entrant' : 'player'};
       s.players.push(p);

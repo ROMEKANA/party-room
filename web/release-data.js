@@ -82,7 +82,10 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'全員一致ゲームで回答カードをめくれるように',releasedAt:'2026-12-30',changes:[
+  {version:VERSION,title:'結果画面にラウンドの役割を表示',releasedAt:'2026-12-30',changes:[
+    {description:'終了したラウンドの親・お題決定者・回答者を、結果画面でもプレイヤーのアイコン下に表示します。',gameIds:[TIER,CIRCLE,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH,PERSONAL_QUIZ]},
+  ]},
+  {version:'14.0.4',title:'全員一致ゲームで回答カードをめくれるように',releasedAt:'2026-12-30',changes:[
     {description:'回答カードを好きな順に、またはまとめてめくれます。すべて公開するとそのまま判定できます。',gameIds:[UNANIMOUS_GAME]},
     {description:'カードをめくる効果音を追加しました。ホストはメニューの詳細設定から演出時間を調整できます。',gameIds:[UNANIMOUS_GAME]},
   ]},

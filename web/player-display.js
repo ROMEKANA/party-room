@@ -62,6 +62,23 @@ export function roomPlayer(player,host) {
     participationLabels[player.participation],player.online === false ? '切断中' : ''].filter(Boolean)};
 }
 
+export function roomPlayerEntries(state,registration) {
+  return state.players.map(player=>{
+    const entry = roomPlayer(player,state.host);
+    if (player.spectator) return {...entry,mark:null};
+    if (state.playing && state.round) {
+      const gamePlayer = state.roundPlayers?.find(p=>p.id === player.id);
+      if (gamePlayer) entry.mark = gamePlayer.mark;
+      return registration?.player?.(entry,state) ?? entry;
+    }
+    entry.mark = null;
+    const onResult = state.round && player.resultParticipant === true && registration?.playerOnResult;
+    const display = onResult || registration?.playerOutsideRound;
+    const shown = display?.(entry,state) ?? entry;
+    return {...shown,mark:null};
+  });
+}
+
 export function playerDisplay(player,options = {}) {
   const {id,roles = [],score,scoreLabel,mark,marker,online,dead} = player;
   const selected = options.selected === id;

@@ -5,6 +5,11 @@ import {automatic,tierHistoryPanel,tierPanels,tierRules,tierSettings} from './pa
 import {fit} from './board.js';
 import {tierUI} from './screen.js';
 
+function showParent(entry,{round}) {
+  if (entry.id === round.parent) entry.roles.push('親');
+  return entry;
+}
+
 export const tier = {
   id:TIER,create:tierUI,screen:{roomBoard:true},
   autoPanel:automatic,panels:tierPanels,renderRules:tierRules,
@@ -21,10 +26,11 @@ export const tier = {
       tierSettings(root,s,tab,selectTab,patch=>send('settings',{settings:patch}),()=>open('resetHistory'));
     }},
   player(entry,s) {
-    if (entry.id===s.round.parent) entry.roles.push('親');
-    if (entry.id===s.round.turn) entry.roles.push('手番');
+    showParent(entry,s);
+    if (entry.id === s.round.turn) entry.roles.push('手番');
     return entry;
   },
+  playerOnResult:showParent,
   confirmText(kind,s) {
     const r = s.round;
     if (kind==='leave' && r?.mode===4 && r.phase!=='result' && !r.final &&

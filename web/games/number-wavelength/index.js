@@ -2,6 +2,11 @@ import {el} from '../../core/dom.js';
 import {NUMBER_WAVELENGTH} from '../../../shared/games/number-wavelength/settings.js';
 import {createScreen,history,renderRevealPanel,renderSettings,scoreLine,topicPicker,validRevealPanel} from './screen.js';
 
+function showTopicSetter(entry,{round}) {
+  if (round.mode === 'topic' && entry.id === round.setter) entry.roles.push('お題決定者');
+  return entry;
+}
+
 export const numberWavelength = {
   id:NUMBER_WAVELENGTH,create:createScreen,
   screen:{playClass:'wavelength-screen',ownsRound:true},
@@ -24,10 +29,7 @@ export const numberWavelength = {
     ['ライフ方式','チャレンジはライフが0になった時点でゲームオーバーです。エンドレスは0以下でも、公開できるカードをすべて出すまで続きます。'],
   ],
   history,
-  player(entry,state) {
-    if (entry.id === state.round.setter && state.playing) entry.roles.push('お題決定者');
-    return entry;
-  },
+  player:showTopicSetter,playerOnResult:showTopicSetter,
   autoPanel:s=>s.round?.phase === 'topic' && s.round.candidate ? {kind:'wavelengthTopic'} : null,
   panels:{
     wavelengthTopic:{topicPicker},

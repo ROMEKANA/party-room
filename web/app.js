@@ -1,7 +1,7 @@
 import {$,button,el} from './core/dom.js';
 import {connect,storedAvatarId,storedName} from './sync.js';
 import {PLAYER_NAME_ERROR,normalizePlayerName,resolveAvatarId,validPlayerName} from '../shared/core/player-profile.js';
-import {avatarPicker,renderPlayers,roomPlayer} from './player-display.js';
+import {avatarPicker,renderPlayers,roomPlayerEntries} from './player-display.js';
 import {GAMES} from './games.js';
 import {trackComposition,trackTextInput} from './text-input.js';
 import {canOpenInputTest,showInputTest} from './input-check.js';
@@ -168,20 +168,7 @@ function pickRoomPlayer(id) {
 
 function renderRoomPlayers(s) {
   const {game,host,me} = s;
-  const registration = clientGames.get(game);
-  const players = s.players.map(player=>{
-    const entry = roomPlayer(player,host);
-    if (player.spectator) return {...entry,mark:null};
-    if (!s.playing) {
-      entry.mark = null;
-      return registration?.playerOutsideRound ? registration.player?.(entry,s) ?? entry : entry;
-    }
-    const {id} = player;
-    const gamePlayer = s.roundPlayers?.find(p=>p.id === id);
-    if (gamePlayer) entry.mark = gamePlayer.mark;
-    if (registration) return registration.player?.(entry,s) ?? entry;
-    return entry;
-  });
+  const players = roomPlayerEntries(s,clientGames.get(game));
   const key = JSON.stringify([players,me,host,swap?.id]);
   if (key === roomRoster) return;
   roomRoster = key;

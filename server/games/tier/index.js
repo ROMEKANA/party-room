@@ -141,6 +141,7 @@ function tierRound(s,id,{active,roster,now},hideAuthors,participant) {
 
 
 export const tier = {
+  resultParticipants:true,
   id:TIER,meta:GAMES[TIER],
   initialize:s=>Object.assign(s,{settings:{...DEFAULTS},rotation:{parent:null,setter:null},previousParent:null}),
   settings:{storageKey:'settings',always:true,

@@ -7,6 +7,7 @@ const ids = s=>gameMembers(s).map(p=>p.id);
 const read = s=>hintSettingsFor(s.hintSettings,ids(s));
 
 export const hint = {
+  resultParticipants:true,
   id:HINT_GAME,meta:GAMES[HINT_GAME],minimumClient:'11.0.1',rejectActionOnFinish:true,
   continueOnDisconnect:true,
   settings:{storageKey:'hintSettings',read,apply:(s,patch)=>updateHintSettings(s.hintSettings,patch,ids(s))},

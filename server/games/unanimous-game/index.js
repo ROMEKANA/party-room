@@ -10,6 +10,7 @@ const clearSeatRecovery = player=>delete player.unanimousRecovery;
 const operations = ['unanimousReroll','unanimousTopic','unanimousAnswer','unanimousReveal','unanimousJudge'];
 
 export const unanimous = {
+  resultParticipants:true,
   id:UNANIMOUS_GAME,meta:GAMES[UNANIMOUS_GAME],minimumClient:'14.0.4',
   continueOnDisconnect:true,rejectActionOnFinish:true,
   settings:{storageKey:'unanimousSettings',read,apply(s,patch) {

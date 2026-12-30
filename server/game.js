@@ -156,6 +156,7 @@ export function action(s, p, a, now,games) {
     if (started?.roundAfterStart) players = started.players;
     else s.round = started;
     if (s.players !== prior) notifyRoster(s,{orderChanged:true},games);
+    if (registration.resultParticipants) s.round.resultSeatReplacements = [];
     s.round.colors = players.map(p => p.color);
     s.round.avatarIds = players.map(p => resolveAvatarId(p.avatarId,p.color));
     s.scope = s.round.id;

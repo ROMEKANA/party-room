@@ -2,17 +2,22 @@ import {CIRCLE} from '../../games.js';
 import {CIRCLE_RULES,circleSettings,circlePlay,circleHistoryHandler} from './circle.js';
 import {el} from '../../core/dom.js';
 
+function showParent(entry,{round}) {
+  if (round.players?.[round.parent]?.name === entry.id) entry.roles.push('親');
+  return entry;
+}
+
 export const circle = {
   id:CIRCLE,screen:{playClass:'circle-screen',resultClass:'circle-screen',frameDuringPlay:true},
   create:()=>({render:(root,s,send)=>circlePlay(root,s.round,send,s.me === s.host)}),
   setup:circleSettings,settingsView:{render:circleSettings,noDone:true},
   rules:CIRCLE_RULES,history:circleHistoryHandler,
   player(entry,s) {
-    const r = s.round;
-    if (r.players[r.parent]?.name === entry.id) entry.roles.push('親');
-    if (r.players[r.turn]?.name === entry.id) entry.roles.push('手番');
+    showParent(entry,s);
+    if (s.round.players?.[s.round.turn]?.name === entry.id) entry.roles.push('手番');
     return entry;
   },
+  playerOnResult:showParent,
   artwork(root) {
     root.classList.add('circle-art');
     root.append(el('b','circle','○'),el('b','cross','×'));

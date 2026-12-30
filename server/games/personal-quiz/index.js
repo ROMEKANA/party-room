@@ -9,6 +9,7 @@ const clearSeatRecovery = p=>delete p.quizRecovery;
 const operations = ['quizReroll','quizTopic','quizAnswer','quizVerdict','quizFinish'];
 
 export const personalQuiz = {
+  resultParticipants:true,
   id:PERSONAL_QUIZ,meta:QUIZ_META,minimumClient:'14.0.0',
   continueOnDisconnect:true,rejectActionOnFinish:true,
   settings:{

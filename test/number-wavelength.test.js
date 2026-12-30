@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {displayedPlayers} from '../scripts/test-support/player-display.mjs';
 import {harness} from '../scripts/test-support/online.mjs';
 import {NUMBER_WAVELENGTH,cardText,checkedTopic,WAVELENGTH_FIELDS} from '../shared/games/number-wavelength/settings.js';
 import {TURN_SECONDS_CHOICES} from '../shared/core/time-settings.js';
@@ -154,6 +155,8 @@ test('topic access, partial answers, early submission, blank cards and exact res
   assert.equal(final.round.phase,'result');
   assert.equal(final.round.success,true);
   assert.equal(final.round.lives,1);
+  assert.deepEqual(displayedPlayers(final).filter(p=>p.roles.includes('お題決定者')).map(p=>p.id),[host.name]);
+  assert.ok(displayedPlayers(final).every(p=>p.mark === null));
   assert.deepEqual(cardGroups(final.round,null).played.map(card=>[card.number,card.mistake,card.status]),
     [[10,false,'revealed'],[20,false,'revealed'],[50,false,'revealed'],[30,true,'revealed'],[40,false,'revealed'],[90,false,'unanswered']]);
   const history = (await watch.history(final.round.id)).record;
@@ -165,8 +168,9 @@ test('topic access, partial answers, early submission, blank cards and exact res
   assert.deepEqual(final.wavelengthScore,{clears:1,total:1});
   await ok(host,'backSettings');
   assert.deepEqual((await host.state()).wavelengthScore,{clears:1,total:1});
-  await ok(host,'start');
+  const next = await ok(host,'start');
   assert.equal((await guest.state()).round.setter,guest.name);
+  assert.deepEqual(displayedPlayers(next).filter(p=>p.roles.includes('お題決定者')).map(p=>p.id),[guest.name]);
   assert.equal((await host.send('wavelengthReveal',{card:first.id},final.round)).status,409);
   await ok(host,'lobby');
   await ok(host,'browse',{choice:NUMBER_WAVELENGTH});
@@ -215,7 +219,10 @@ test('same-window publishes serialize, repeat IDs are idempotent, and timeout re
   assert.equal(final.round.phase,'result');
   assert.equal(final.round.success,false);
   assert.ok(final.round.lives <= 0);
+  assert.ok(displayedPlayers(final).every(p=>!p.roles.includes('お題決定者')));
   assert.equal((await watch.history()).record.length,1);
+  const next = await ok(host,'start');
+  assert.ok(displayedPlayers(next).every(p=>!p.roles.includes('お題決定者')));
 });
 
 test('the final mistake loses at zero, and empty or interrupted challenge results keep their status',async t=>{

@@ -3,6 +3,8 @@ import {HINT_GAME} from '../../games.js';
 import {hintHistoryHandler,hintPlayer,hintRules,hintScore,hintSettings,hintUI} from './hint-game.js';
 import {button,el} from '../../core/dom.js';
 
+const showRoles = (entry,{round})=>hintPlayer(entry,round);
+
 export const hint = {
   id:HINT_GAME,screen:{playClass:'hint-screen',resultClass:'hint-screen',ownsRound:true},
   create:hintUI,resultButton:'続ける',recoverSeat:true,
@@ -11,7 +13,7 @@ export const hint = {
     hintSettings(root,state,send);
   },
   settingsView:{render:hintSettings,key:s=>[s.hintSettings,s.players]},
-  renderRules:hintRules,history:hintHistoryHandler,player:(entry,s)=>hintPlayer(entry,s.round),
+  renderRules:hintRules,history:hintHistoryHandler,player:showRoles,playerOnResult:showRoles,
   artwork(root) {
     root.classList.add('hint-art');
     root.append(el('i'),el('i'),el('i'));

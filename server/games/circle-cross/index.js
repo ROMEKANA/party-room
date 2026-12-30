@@ -3,6 +3,7 @@ import {act,circleHistorySnapshot,startCircle,view} from './circle.js';
 import {requireGame} from '../../room.js';
 
 export const circle = {
+  resultParticipants:true,
   id:CIRCLE,meta:GAMES[CIRCLE],
   start:(s,ids)=>startCircle(ids,s.host),
   isFinished:r=>r.phase === 'finished',
