@@ -19,16 +19,16 @@ export function registeredSettings(root,definition,group,readState,send,setup = 
   if (setup) root.append(body);
 }
 
-export function registeredScreen(root,state,title,definition,view,{send,serverNow,readState,controls,open}) {
+export function registeredScreen(root,state,title,definition,view,{send,serverNow,readState,controls,open,fresh}) {
   const screen = definition.screen;
   if (!state.round && screen.ownsSetup || state.round && (typeof screen.ownsRound === 'function' ? screen.ownsRound(state) : screen.ownsRound)) {
     root.className = "game-layout party-screen "+screen.playClass;
-    view.render(root,state,send,serverNow,open,controls);
+    view.render(root,state,send,serverNow,open,controls,fresh);
     return;
   }
   if (state.playing && !screen.frameDuringPlay) {
     root.className = 'game-layout party-screen '+definition.screen.playClass;
-    view.render(root,state,send,serverNow,open,controls);
+    view.render(root,state,send,serverNow,open,controls,fresh);
     return;
   }
   if (!screen.keepRoundView) view.reset?.();
@@ -39,7 +39,7 @@ export function registeredScreen(root,state,title,definition,view,{send,serverNo
     header.append(el('span','spectator-status','観戦中'));
   }
   if (!state.round || !screen.showResultTitle || screen.showResultTitle(state)) root.append(header);
-  if (state.round) view.render(root,state,send,serverNow,open,controls);
+  if (state.round) view.render(root,state,send,serverNow,open,controls,fresh);
   else if (definition.setup) definition.setup(root,state,send);
   else registeredSettings(root,definition,'basic',readState,send,true);
   const actions = controls(state,send);

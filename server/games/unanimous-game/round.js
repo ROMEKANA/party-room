@@ -1,12 +1,20 @@
 import {isOnline,requireGame} from '../../room.js';
 import {acceptsTimedMove,advanceTimedSelection,beginTimedTurn,recordTimedMove,turnGrace} from '../../timed-turn.js';
-import {roundText,UNANIMOUS_MIN} from '../../../shared/games/unanimous-game/settings.js';
+import {DEFAULT_FLIP_MS,roundText,UNANIMOUS_MIN} from '../../../shared/games/unanimous-game/settings.js';
 import {TOPICS_BY_MODE} from './topics.js';
 
 const choose = items=>items[Math.floor(Math.random() * items.length)];
 const drawTopic = (mode,previous)=>choose(TOPICS_BY_MODE[mode].filter(topic=>topic !== previous));
 const answering = phase=>['prepare','select','closing'].includes(phase);
 const submitted = (round,id)=>Object.hasOwn(round.moves,id);
+const isParticipant = (r,id)=>r.ids.includes(id) && !r.departed.includes(id);
+// A round already in judgment when upgrading keeps its previously visible cards.
+const revealedIds = r=>r.revealed ?? r.ids;
+function judgeFor(s) {
+  const r = s.round;
+  return r.departed.includes(r.setter) && isParticipant(r,s.host) ? s.host : r.topicSetter;
+}
+
 const following = (ids,id)=>{
   const index = ids.indexOf(id);
   return ids.slice(index + 1).concat(ids.slice(0,index));
@@ -47,6 +55,7 @@ export function advanceRound(s,now) {
   if (!answering(r.phase)) return;
   const allReady = ()=>r.ids.every(id=>submitted(r,id) || r.departed.includes(id));
   if (advanceTimedSelection(r,now,allReady,true)) {
+    r.revealed = [];
     r.phase = 'judge';
     r.version++;
   }
@@ -55,7 +64,7 @@ export function advanceRound(s,now) {
 export function actRound(s,id,action,now) {
   const r = s.round;
   requireGame(r && r.id === action.round,'対戦が切り替わりました。',409,'stale');
-  requireGame(r.ids.includes(id) && !r.departed.includes(id),'対戦中のプレイヤーのみ操作できます。',403,'forbidden');
+  requireGame(isParticipant(r,id),'対戦中のプレイヤーのみ操作できます。',403,'forbidden');
   if (action.type === 'unanimousAnswer') {
     requireGame(answering(r.phase) && acceptsTimedMove(r,action.turn,now) && !submitted(r,id),
       'この回答は確定済みか、受付が終了しました。',409,'unanimousClosed');
@@ -66,12 +75,28 @@ export function actRound(s,id,action,now) {
     recordTimedMove(r,id,1,()=>({text}));
     return;
   }
-  requireGame(id === r.topicSetter,'お題の決定と判定はお題決定者のみ操作できます。',403,'forbidden');
+  const judging = action.type === 'unanimousReveal' || action.type === 'unanimousJudge';
+  requireGame(id === (judging ? judgeFor(s) : r.topicSetter),
+    'この操作はお題決定者か代行者のみ行えます。',403,'forbidden');
+  if (action.type === 'unanimousReveal') {
+    requireGame(r.phase === 'judge','公開できるのは回答受付の終了後です。',409,'stale');
+    requireGame(action.player === null || r.ids.includes(action.player),'公開するカードが無効です。',400);
+    // Reveals in the same round commute, even when received with the same version.
+    const open = revealedIds(r);
+    const next = r.ids.filter(player=>open.includes(player) || action.player === null || action.player === player);
+    if (next.length !== open.length) {
+      r.revealed = next;
+      r.version++;
+    }
+    return;
+  }
   requireGame(action.version === r.version,'ゲームが進みました。最新の画面で操作してください。',409,'stale');
   if (action.type === 'unanimousJudge') {
-    requireGame(r.phase === 'judge','判定できるのは回答の公開後です。',409,'stale');
+    requireGame(r.phase === 'judge' && r.ids.every(player=>revealedIds(r).includes(player)),
+      'すべての回答を公開してから判定してください。',409,'stale');
     requireGame(typeof action.success === 'boolean','成功か失敗を選んでください。',400);
     r.outcome = {success:action.success};
+    r.judgedBy = id;
     r.phase = 'result';
     r.version++;
     return;
@@ -94,8 +119,9 @@ function answers(r) {
   return r.ids.map(id=>({id,text:submitted(r,id) ? r.moves[id].text : null}));
 }
 
-export function roundView(r,id) {
-  const participant = r.ids.includes(id) && !r.departed.includes(id);
+export function roundView(s,id) {
+  const r = s.round;
+  const participant = isParticipant(r,id);
   const view = {id:r.id,version:r.version,phase:r.phase,participant,
     mode:r.settings.mode,topicSetter:r.topicSetter,originalSetter:r.setter};
   if (r.phase === 'topic') {
@@ -109,13 +135,15 @@ export function roundView(r,id) {
     if (!done.includes(id) || !participant) view.topic = r.topic;
     return {...view,turn,startsAt,endsAt,done,total:r.ids.length};
   }
-  return {...view,topic:r.topic,done,answers:answers(r),...(r.outcome && {outcome:r.outcome})};
+  const judge = r.judgedBy ?? (r.phase === 'judge' ? judgeFor(s) : r.topicSetter);
+  return {...view,topic:r.topic,done,answers:answers(r),judge,revealed:revealedIds(r),
+    flipMs:r.settings.flipMs ?? DEFAULT_FLIP_MS,...(r.outcome && {outcome:r.outcome})};
 }
 
 export function historySnapshot(r,roster) {
   return {
     overview:{topic:r.topic,mode:r.settings.mode,success:r.outcome.success},
-    details:{roster,answers:answers(r),settings:{...r.settings,...r.timing},originalSetter:r.setter,judge:r.topicSetter},
+    details:{roster,answers:answers(r),settings:{...r.settings,...r.timing},originalSetter:r.setter,judge:r.judgedBy ?? r.topicSetter},
   };
 }
 

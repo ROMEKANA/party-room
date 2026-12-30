@@ -369,13 +369,14 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
       gamePanel.render({liveState:getState,serverNow,sendCurrent:send,body,s,r,kind,drafts,focused,draft,text,actions,close,active,act,done,open,render,tab,dialog,selectTab,error,isPeeking:()=>overlay.classList.contains('peeking')});
     } else if (kind==='settings' && registration?.settingsView) {
       const view = registration.settingsView;
+      const tabsAllowed = !view.detailFromMenu || active.data.fromMenu && s.me === s.host;
       if (view.renderTabs) body.append(view.renderTabs(tab,selectTab));
-      else if (view.tabs) {
+      else if (view.tabs && tabsAllowed) {
         const tabs = el('div','action-row');
         view.tabs.forEach((label,index)=>tabs.append(button(label,()=>{tab=index;render(true);},index===tab?'selected control':'control')));
         body.append(tabs);
       }
-      view.render(body,s,act,view.tabs ? tab : null,open,{tab,selectTab});
+      view.render(body,s,act,view.tabs && tabsAllowed ? tab : null,open,{tab,selectTab});
       if (!canReset && !view.noDone && s.host===s.me) body.append(button('決定',close,'primary settings-done'));
     } else if (kind==='settings' && registration?.settings) {
       const registration = clientGames.get(s.game);

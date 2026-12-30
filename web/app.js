@@ -24,7 +24,7 @@ const sync = connect((next,previous,fresh) => {
   if (!previous || next.round?.id !== previous.round?.id || next.round?.version !== previous.round?.version ||
       next.round?.draftRevision !== previous.round?.draftRevision ||
       $('notice').dataset.connection === 'true') notice('');
-  render();
+  render(fresh);
   if (fresh) {
     const cue = publicSound(next,previous);
     if (cue) playSound(cue,false,['finish','draw','specialWin'].includes(cue) ? RESULT_SOUND : PUBLIC_SOUND);
@@ -222,7 +222,7 @@ function closeInputTest(focus = false) {
   if (focus) $('menu').focus({preventScroll:true});
 }
 
-function render() {
+function render(fresh = false) {
   if (inputTestScope && (!canOpenInputTest(state) ||
       inputTestScope.scope !== state.scope || inputTestScope.me !== state.me)) inputTestScope = null;
   const testingInput = Boolean(inputTestScope);
@@ -283,7 +283,7 @@ function render() {
       }
       lastScreen = key;
       registeredScreen(root,s,GAMES[s.game].title,registration,registeredView,{
-        send,serverNow:sync.serverNow,readState:()=>state,controls:partyActions,open:panel.open,
+        send,serverNow:sync.serverNow,readState:()=>state,controls:partyActions,open:panel.open,fresh,
       });
     }
     panel.render();

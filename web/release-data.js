@@ -82,7 +82,11 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'ホストのアイコンからプレイヤー順をシャッフル',changes:[
+  {version:VERSION,title:'全員一致ゲームで回答カードをめくれるように',releasedAt:'2026-12-30',changes:[
+    {description:'回答カードを好きな順に、またはまとめてめくれます。すべて公開するとそのまま判定できます。',gameIds:[UNANIMOUS_GAME]},
+    {description:'カードをめくる効果音を追加しました。ホストはメニューの詳細設定から演出時間を調整できます。',gameIds:[UNANIMOUS_GAME]},
+  ]},
+  {version:'14.0.3',title:'ホストのアイコンからプレイヤー順をシャッフル',changes:[
     {description:'試合中以外は、ホストが自分のアイコンをタップしてプレイヤー順をシャッフルできます。',gameIds:[]},
   ]},
   {version:'14.0.2',title:'キーボード表示中のテキスト入力を安定化',changes:[

@@ -169,6 +169,7 @@ test('reset on a result preserves the finished round, cumulative score and in-re
   await ok(host,'unanimousAnswer',{turn:active.round.turn,text:'赤'});
   await ok(guest,'unanimousAnswer',{turn:active.round.turn,text:'青'});
   h.advance(400);
+  await ok(host,'unanimousReveal',{player:null});
   const result = await ok(host,'unanimousJudge',{success:true});
   assert.equal(result.unanimousScore.total,1);
   const historyId = result.round.id;
@@ -180,7 +181,7 @@ test('reset on a result preserves the finished round, cumulative score and in-re
     .run(expiredId,saved.record.endedAt - 180*60_000,copy.summary,copy.snapshot);
   const gameReset = await reset(h,host,'resetGameSettings',result);
   assert.equal(gameReset.status,200,gameReset.error);
-  assert.deepEqual(gameReset.state.unanimousSettings,{mode:'match',setter:null,seconds:60});
+  assert.deepEqual(gameReset.state.unanimousSettings,{mode:'match',setter:null,seconds:60,flipMs:240});
   assert.deepEqual(gameReset.state.round,result.round);
   assert.deepEqual(gameReset.state.unanimousScore,result.unanimousScore);
   assert.equal(h.sqlite.prepare('SELECT count(*) AS count FROM round_history').get().count,2);

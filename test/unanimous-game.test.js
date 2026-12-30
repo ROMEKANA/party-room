@@ -45,6 +45,7 @@ async function finish(h,host,players,success) {
   const active = await openAnswers(h,setter);
   await Promise.all(players.map(p=>answer(p,active,'同じ')));
   h.advance(active.common.graceMs);
+  await ok(setter,'unanimousReveal',{player:null});
   const result = await ok(setter,'unanimousJudge',{success});
   return {setter,result};
 }
@@ -63,14 +64,14 @@ test('settings restore, start guards, and valid topics in both modes at 2 and 10
   assert.ok(!distinctTopics.has('この中で一番早起きなのは？'));
   const one = await setup(t,1,{},true);
   assert.match((await one.host.send('start')).error,/2人以上/);
-  assert.deepEqual((await one.host.state()).unanimousSettings,{mode:'match',setter:null,seconds:60});
-  for (const settings of [{mode:'other'},{seconds:2},{setter:one.guest.name},{arbitrary:true}]) {
+  assert.deepEqual((await one.host.state()).unanimousSettings,{mode:'match',setter:null,seconds:60,flipMs:240});
+  for (const settings of [{mode:'other'},{seconds:2},{flipMs:0},{flipMs:'240'},{setter:one.guest.name},{arbitrary:true}]) {
     assert.equal((await one.host.send('settings',{settings})).status,400);
   }
   let row = one.h.raw();
   row.unanimousSettings = {mode:'distinct',setter:'gone',seconds:'wrong'};
   one.h.sqlite.prepare('UPDATE room SET state=?').run(JSON.stringify(row));
-  assert.deepEqual((await one.host.state()).unanimousSettings,{mode:'distinct',setter:null,seconds:60});
+  assert.deepEqual((await one.host.state()).unanimousSettings,{mode:'distinct',setter:null,seconds:60,flipMs:240});
   for (const count of [2,10]) {
     for (const mode of ['match','distinct']) {
       const {h,host,people} = await setup(t,count,{mode});
@@ -106,7 +107,7 @@ test('round start and reroll draw mode-specific player topics from the same pool
   }
 });
 
-test('private candidates and all answers stay secret until the single ordered reveal',async t=>{
+test('answer delivery starts after collection while card reveals and judgment stay synchronized',async t=>{
   const {h,host,people,guest} = await setup(t,2,{setter:'P1',seconds:null},true);
   const [,setter] = people;
   const initial = await ok(host,'start');
@@ -157,10 +158,27 @@ test('private candidates and all answers stay secret until the single ordered re
     const view = await viewer.state();
     assert.equal(view.round.phase,'judge');
     assert.deepEqual(view.round.answers,expected);
+    assert.deepEqual(view.round.revealed,[]);
+  }
+  const closed = await setter.state();
+  assert.equal((await setter.send('unanimousJudge',{success:true})).status,409);
+  assert.equal((await setter.send('unanimousReveal',{player:'invalid'})).status,400);
+  for (const viewer of [recovered,guest,entrant]) {
+    assert.equal((await viewer.send('unanimousReveal',{player:null})).status,403);
+  }
+  const uncover = payload(closed,'unanimousReveal',{player:setter.name});
+  const oneCard = await h.req('action',uncover,setter.token);
+  assert.deepEqual(oneCard.state.round.revealed,[setter.name]);
+  assert.deepEqual((await h.req('action',uncover,setter.token)).state.round.revealed,[setter.name]);
+  const repeated = await setter.send('unanimousReveal',{player:setter.name});
+  assert.equal(repeated.state.round.version,oneCard.state.round.version);
+  for (const viewer of [recovered,guest,entrant]) {
+    assert.deepEqual((await viewer.state()).round.revealed,[setter.name]);
   }
   assert.equal((await recovered.send('unanimousJudge',{success:true})).status,403);
   assert.equal((await guest.send('unanimousJudge',{success:true})).status,403);
-  const judging = await setter.state();
+  const judging = await ok(setter,'unanimousReveal',{player:host.name});
+  assert.deepEqual(judging.round.revealed,[host.name,setter.name]);
   const verdict = payload(judging,'unanimousJudge',{success:true});
   const judges = await Promise.all([h.req('action',verdict,setter.token),h.req('action',verdict,setter.token),
     h.req('action',payload(judging,'unanimousJudge',{success:false}),setter.token)]);
@@ -179,7 +197,10 @@ test('private candidates and all answers stay secret until the single ordered re
   assert.equal((await recovered.history()).record.length,1);
   const next = await ok(recovered,'start');
   assert.equal(next.round.topicSetter,entrant.name);
-  assert.equal((await h.req('action',payload(judging,'unanimousJudge',{success:true}),setter.token)).code,'stale');
+  assert.equal(next.round.revealed,undefined);
+  for (const type of ['unanimousReveal','unanimousJudge']) {
+    assert.equal((await h.req('action',payload(judging,type,{player:null,success:true}),setter.token)).code,'stale');
+  }
 });
 
 test('a deadline accepts simultaneous valid submissions in grace and shows other seats as unanswered',async t=>{
@@ -208,6 +229,14 @@ test('a deadline accepts simultaneous valid submissions in grace and shows other
   const shown = await host.state();
   assert.deepEqual(shown.round.answers.map(x=>x.text),['１',winningAnswer,'3',null,null]);
   assert.equal(shown.round.outcome,undefined);
+  const reveal = player=>h.req('action',payload(shown,'unanimousReveal',{player}),host.token);
+  const overlapping = await Promise.all([reveal('P4'),reveal('P0'),reveal('P3')]);
+  assert.ok(overlapping.every(result=>result.status === 200));
+  assert.deepEqual((await people[3].state()).round.revealed,['P0','P3','P4']);
+  assert.equal((await host.send('unanimousJudge',{success:false})).status,409);
+  const batch = await Promise.all([reveal(null),reveal('P2')]);
+  assert.ok(batch.every(result=>result.status === 200));
+  assert.deepEqual((await people[2].state()).round.revealed,people.map(p=>p.name));
   assert.equal((await ok(host,'unanimousJudge',{success:false})).round.outcome.success,false);
 });
 
@@ -231,7 +260,7 @@ test('settings and modes preserve the session until the lobby and consume every 
   await ok(host,'browse',{choice:UNANIMOUS_GAME});
   const setupAgain = await ok(host,'choose',{choice:UNANIMOUS_GAME});
   assert.deepEqual(setupAgain.unanimousScore,{successes:0,total:0,streak:0});
-  assert.deepEqual(setupAgain.unanimousSettings,{mode:'distinct',setter:null,seconds:null});
+  assert.deepEqual(setupAgain.unanimousSettings,{mode:'distinct',setter:null,seconds:null,flipMs:240});
   assert.equal((await host.history()).record.length,3);
   await ok(host,'resetHistory');
   assert.deepEqual((await host.history()).record,[]);
@@ -259,11 +288,19 @@ test('temporary disconnection can recover; formal exit transfers authority and k
   h.advance(active.common.graceMs);
   const shown = await other.state();
   assert.deepEqual(shown.round.answers.map(x=>x.text),['回答1','最初の出題者','回答2',null]);
-  await ok(other,'unanimousJudge',{success:true});
-  const detail = (await other.history(shown.round.id)).record;
+  assert.equal(shown.round.judge,host.name);
+  assert.equal((await other.send('unanimousReveal',{player:null})).status,403);
+  await ok(host,'unanimousReveal',{player:setter.name});
+  await ok(host,'transfer',{player:other.name});
+  assert.equal((await host.send('unanimousReveal',{player:null})).status,403);
+  const restored = await h.join(other.name,'cat',other.token);
+  assert.deepEqual((await restored.state()).round.revealed,[setter.name]);
+  await ok(restored,'unanimousReveal',{player:null});
+  await ok(restored,'unanimousJudge',{success:true});
+  const detail = (await restored.history(shown.round.id)).record;
   assert.equal(detail.originalSetter,setter.name);
   assert.equal(detail.judge,other.name);
-  const next = await ok(host,'start');
+  const next = await ok(restored,'start');
   assert.equal(next.round.topicSetter,other.name);
 });
 
@@ -288,14 +325,23 @@ test('public audio derives from public phases and accepted operations',()=>{
   const state = (round,playing = true)=>({game:UNANIMOUS_GAME,me:'A',playing,round:{id:'test',topicSetter:'A',...round}});
   const topic = state({phase:'topic'});
   const hidden = state({phase:'select',done:[]});
-  const published = state({phase:'judge',done:['A','B']});
+  const published = state({phase:'judge',done:['A','B'],revealed:[]});
   assert.equal(publicSound(topic),undefined);
   assert.equal(publicSound(topic,topic),undefined);
   assert.equal(publicSound(hidden,topic),'ready');
   assert.equal(publicSound(state({phase:'select',done:['A']}),hidden),undefined);
   assert.equal(publicSound(state({phase:'select',done:['B']}),hidden),'place');
   assert.equal(publicSound(state({phase:'select',done:['B','C']}),hidden),undefined);
-  assert.equal(publicSound(published,hidden),'reveal');
+  const one = state({phase:'judge',revealed:['B']});
+  const both = state({phase:'judge',revealed:['A','B']});
+  assert.equal(publicSound(published,hidden),undefined);
+  assert.equal(publicSound(one,published),'reveal');
+  assert.equal(publicSound(one,hidden),'reveal');
+  assert.equal(publicSound(both,published),'reveal');
+  assert.equal(publicSound(both,one),'reveal');
+  assert.equal(publicSound(one),undefined);
+  assert.equal(publicSound(one,one),undefined);
+  assert.equal(publicSound(both,both),undefined);
   assert.equal(publicSound(state({phase:'result',outcome:{success:true}},false),published),'finish');
   assert.equal(publicSound(state({phase:'result',outcome:{success:false}},false),published),'miss');
   assert.equal(actionSound(UNANIMOUS_GAME,'unanimousReroll'),'select');

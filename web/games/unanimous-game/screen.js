@@ -10,18 +10,18 @@ export const answering = phase=>['prepare','select','closing'].includes(phase);
 const outcomeText = success=>success ? '成功' : '失敗';
 const goalText = mode=>mode === 'match' ? 'みんなと同じ回答を目指そう' : '一人ひとり違う回答を目指そう';
 
-export function renderSettings(root,state,send) {
+export function renderSettings(root,state,send,tab = null) {
   const ids = state.players.filter(p=>p.participation === 'player').map(p=>p.id);
-  const block = el('section','setup-fields unanimous-settings');
-  block.append(el('h2','setup-heading','基本設定'));
+  const block = tab === null ? el('section','setup-fields unanimous-settings') : root;
+  if (tab === null) block.append(el('h2','setup-heading','基本設定'));
   const fields = state.unanimousHasPrevious ? UNANIMOUS_FIELDS.map(field=>field.key === 'setter'
     ? {...field,label:'次のお題決定者',nullLabel:'順番どおり'} : field) : UNANIMOUS_FIELDS;
   renderSettingRows(block,fields,{
-    group:'basic',context:{ids},
+    group:tab === 1 ? 'detail' : 'basic',context:{ids},
     read:()=>({values:state.unanimousSettings,host:state.me === state.host,playing:state.playing}),
     send:settings=>send('settings',{settings}),
   });
-  root.append(block);
+  if (tab === null) root.append(block);
 }
 
 export function scoreLine({successes,total,streak}) {
@@ -71,16 +71,51 @@ export function topicPicker(send) {
   };
 }
 
+function answerFace(answer) {
+  const card = el('div','unanimous-card');
+  card.classList.toggle('unanimous-blank',answer.text === null);
+  card.append(el('strong','unanimous-answer',answer.text ?? '未回答'),el('small','unanimous-author',answer.id));
+  return card;
+}
+
 function answerCards(answers) {
   const grid = el('div','unanimous-cards');
   grid.classList.toggle('unanimous-many',answers.length > 6);
-  for (const answer of answers) {
-    const card = el('div','unanimous-card');
-    card.classList.toggle('unanimous-blank',answer.text === null);
-    card.append(el('strong','unanimous-answer',answer.text ?? '未回答'),el('small','unanimous-author',answer.id));
-    grid.append(card);
-  }
+  grid.append(...answers.map(answerFace));
   return grid;
+}
+
+function revealCards(r,onReveal) {
+  const grid = el('div','unanimous-cards');
+  grid.classList.toggle('unanimous-many',r.answers.length > 6);
+  grid.style.setProperty('--unanimous-flip',r.flipMs+'ms');
+  const cards = r.answers.map(answer=>{
+    const slot = el('div','unanimous-slot');
+    const flipper = el('div','unanimous-flipper');
+    const front = answerFace(answer);
+    const back = el('div','unanimous-card unanimous-card-back');
+    back.append(el('strong','unanimous-answer','？'),el('small','unanimous-author',answer.id));
+    const trigger = button('',()=>onReveal(answer.id),'unanimous-card-trigger');
+    trigger.setAttribute('aria-label',answer.id+'さんの回答をめくる');
+    flipper.append(back,front);
+    slot.append(flipper,trigger);
+    grid.append(slot);
+    return {id:answer.id,slot,flipper,front,back,trigger};
+  });
+  return {grid,update(revealed,canReveal,animate) {
+    for (const card of cards) {
+      const open = revealed.includes(card.id);
+      const changed = card.open !== open;
+      if (changed) {
+        card.flipper.classList.toggle('unanimous-flip-animated',animate && card.open === false && open);
+        card.slot.classList.toggle('unanimous-revealed',open);
+        card.front.setAttribute('aria-hidden',String(!open));
+        card.back.setAttribute('aria-hidden',String(open));
+        card.open = open;
+      }
+      card.trigger.hidden = open || !canReveal;
+    }
+  }};
 }
 
 function confetti(root) {
@@ -120,9 +155,9 @@ export function createScreen() {
       else current.entry.setOpen(current.timer.isOpen());
     });
   }
-  return {reset,render(root,state,send,serverNow,open,partyActions) {
+  return {reset,render(root,state,send,serverNow,open,partyActions,fresh) {
     const r = state.round;
-    const judge = r.participant && state.me === r.topicSetter;
+    const judge = r.participant && state.me === (r.phase === 'judge' ? r.judge : r.topicSetter);
     const takingAnswers = answering(r.phase);
     const hasAnswer = r.done?.includes(state.me);
     const nextStage = JSON.stringify([r.id,takingAnswers ? 'answer' : r.phase,r.participant,hasAnswer]);
@@ -164,12 +199,12 @@ export function createScreen() {
         const header = el('div','unanimous-result-heading');
         if (r.outcome) header.append(el('h2',r.outcome.success ? 'unanimous-success' : 'unanimous-failure',outcomeText(r.outcome.success)));
         header.append(el('p','unanimous-topic',r.topic));
-        current.cards = answerCards(r.answers);
         content.classList.add('unanimous-with-cards');
-        content.append(header,current.cards);
-        if (r.phase === 'judge' && previous?.id === r.id && answering(previous.phase)) {
-          current.cards.classList.add('unanimous-enter');
-        }
+        content.append(header);
+        if (r.phase === 'judge') {
+          current.reveal = revealCards(r,player=>send('unanimousReveal',{player},round));
+          content.append(current.reveal.grid);
+        } else content.append(answerCards(r.answers));
         if (r.outcome?.success && previous?.id === r.id && previous.phase === 'judge') confetti(content);
       }
     }
@@ -190,11 +225,21 @@ export function createScreen() {
       if (r.phase === 'result') {
         footer.replaceChildren(partyActions(state,send) ?? el('p','deck-message','ホストの操作を待っています。'));
       } else {
-        cue.textContent = 'お題決定者の判定を待っています。';
-        footer.replaceChildren(...(judge ? [
-          button('失敗',()=>send('unanimousJudge',{success:false},r)),
-          button('成功',()=>send('unanimousJudge',{success:true},r),'primary'),
-        ] : [cue]));
+        nodes.reveal.update(r.revealed,judge,fresh);
+        const allRevealed = r.answers.every(answer=>r.revealed.includes(answer.id));
+        const footerKey = JSON.stringify([judge,allRevealed]);
+        if (nodes.footerKey !== footerKey) {
+          nodes.footerKey = footerKey;
+          if (!judge) {
+            cue.textContent = allRevealed ? '判定を待っています。' : 'カードの公開を待っています。';
+            footer.replaceChildren(cue);
+          } else if (allRevealed) {
+            footer.replaceChildren(
+              button('失敗',()=>send('unanimousJudge',{success:false},round)),
+              button('成功',()=>send('unanimousJudge',{success:true},round),'primary'),
+            );
+          } else footer.replaceChildren(button('まとめて公開',()=>send('unanimousReveal',{player:null},round)));
+        }
       }
     }
   }};

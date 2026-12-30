@@ -7,10 +7,10 @@ import {actRound,advanceRound,canReadHistory,historySnapshot,roundView,startRoun
 const context = s=>({ids:gameMembers(s).map(p=>p.id)});
 const read = s=>restoreDeclaredSettings(UNANIMOUS_FIELDS,s.unanimousSettings,context(s));
 const clearSeatRecovery = player=>delete player.unanimousRecovery;
-const operations = ['unanimousReroll','unanimousTopic','unanimousAnswer','unanimousJudge'];
+const operations = ['unanimousReroll','unanimousTopic','unanimousAnswer','unanimousReveal','unanimousJudge'];
 
 export const unanimous = {
-  id:UNANIMOUS_GAME,meta:GAMES[UNANIMOUS_GAME],minimumClient:'12.0.0',
+  id:UNANIMOUS_GAME,meta:GAMES[UNANIMOUS_GAME],minimumClient:'14.0.4',
   continueOnDisconnect:true,rejectActionOnFinish:true,
   settings:{storageKey:'unanimousSettings',read,apply(s,patch) {
     const checked = checkSettingsPatch(UNANIMOUS_FIELDS,read(s),patch,context(s));
@@ -52,7 +52,7 @@ export const unanimous = {
   },
   project(s,id,{roster}) {
     const {successes = 0,total = 0,streak = 0,interrupted = false,previous} = s.unanimousSession ?? {};
-    const round = s.round ? roundView(s.round,id) : null;
+    const round = s.round ? roundView(s,id) : null;
     return {fields:{unanimousSettings:read(s),unanimousScore:{successes,total,streak},unanimousInterrupted:interrupted,unanimousHasPrevious:Boolean(previous)},
       round,roundPlayers:round ? roster.map(p=>({...p,mark:round.done?.includes(p.id) ? 'done' : null})) : undefined};
   },

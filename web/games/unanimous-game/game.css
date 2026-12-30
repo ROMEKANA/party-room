@@ -10,6 +10,7 @@
 .unanimous-prompt,.unanimous-count {font-size:.875rem;color:#405951;text-align:center;overflow-wrap:anywhere}
 .unanimous-screen .unanimous-topic,.unanimous-history .unanimous-topic {font-size:clamp(1.2rem,5vw,1.85rem);font-weight:750;line-height:1.15;overflow-wrap:anywhere}
 .unanimous-with-cards {justify-content:flex-start}
+.unanimous-with-cards:has(.unanimous-slot) {flex:0 1 auto}
 .unanimous-result-heading {display:grid;gap:4px;flex:none}
 .unanimous-result-heading .unanimous-topic {font-size:clamp(.875rem,4vw,1.25rem)}
 .unanimous-result-heading h2 {font-size:clamp(1rem,4.5vw,1.35rem);line-height:1.15}
@@ -45,10 +46,32 @@
   text-align:center;
 }
 .unanimous-card.unanimous-blank {background:#eef2ee;color:#506560}
+/* Both faces contribute to the grid's size, including multiline answers. */
+.unanimous-slot {position:relative;display:grid;min-width:0;overflow:clip;perspective:300px}
+.unanimous-flipper {display:grid;min-width:0;transform-style:preserve-3d}
+.unanimous-flipper > .unanimous-card {grid-area:1 / 1;backface-visibility:hidden}
+.unanimous-flipper > .unanimous-card:not(.unanimous-card-back) {transform:rotateY(180deg)}
+.unanimous-card-back {background:#e1f0ec;border-color:#83a9a0}
+.unanimous-revealed .unanimous-flipper {transform:rotateY(180deg)}
+.unanimous-flip-animated {transition:transform var(--unanimous-flip) ease-in-out}
+.unanimous-card-trigger {
+  position:absolute;
+  inset:0;
+  min-width:0;
+  min-height:0;
+  padding:0;
+  border:0;
+  border-radius:9px;
+  box-shadow:none;
+  background:transparent;
+}
+.unanimous-card-trigger:focus-visible {outline:2px solid #224d58;outline-offset:-3px}
+.unanimous-card-trigger:not([hidden]):hover {background:#204e430c}
 .unanimous-answer {font-size:clamp(.875rem,4vw,1.125rem);line-height:1.16;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
 .unanimous-author {font-size:clamp(.7rem,2.8vw,.8125rem);line-height:1.15;color:#45605d;overflow-wrap:anywhere;max-width:100%}
 .unanimous-footer {display:flex;align-items:center;justify-content:center;gap:6px}
 .unanimous-footer:empty {display:none}
+.unanimous-with-cards + .unanimous-footer {min-height:38px}
 .unanimous-footer > button {flex:1;min-width:0}
 .unanimous-footer :is(.party-actions,.party-start) {width:100%}
 .unanimous-footer .party-actions button {width:auto;flex:1;padding:5px 2px}
@@ -62,13 +85,11 @@
 .unanimous-confetti i {position:absolute;width:7px;height:9px;border-radius:2px;background:#27816d;animation:unanimous-confetti 700ms var(--delay) both}
 .unanimous-confetti i:nth-child(3n) {background:#d58236}
 .unanimous-confetti i:nth-child(3n + 1) {background:#6d7dd0}
-.unanimous-enter {animation:unanimous-enter 220ms ease-out both}
 @keyframes unanimous-fade {0%,70% {opacity:1} 100% {opacity:0}}
 @keyframes unanimous-confetti {
   0% {transform:rotate(var(--angle)) translateX(5px) rotate(0deg)}
   100% {transform:rotate(var(--angle)) translateX(104px) rotate(140deg)}
 }
-@keyframes unanimous-enter {from {opacity:.45;transform:translateY(4px)} to {opacity:1;transform:translateY(0)}}
 @media(max-height:745px) {
   .unanimous-cards.unanimous-many {grid-template-columns:repeat(3,minmax(0,1fr))}
   .unanimous-card {min-height:40px;padding:3px 4px}
@@ -80,6 +101,6 @@
   .unanimous-many .unanimous-author {font-size:.6875rem}
 }
 @media(prefers-reduced-motion:reduce) {
-  .unanimous-enter {animation:none}
+  .unanimous-flip-animated {transition:none}
   .unanimous-confetti {display:none}
 }
