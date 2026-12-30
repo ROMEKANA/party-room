@@ -448,6 +448,9 @@ export function dialogs(getState,send,loadHistory,swapPlayers,openInputTest,serv
           if (online) controls.push(button('ホストを譲渡',()=>confirm('transfer')));
           controls.push(button('キック',()=>confirm('kick'),'control danger'));
         }
+        if (id === s.me && s.host === s.me && !s.playing) {
+          controls.push(button('プレイヤー順をシャッフル',()=>done('shuffle')));
+        }
         if (!s.playing && s.players.length > 1) controls.push(button('入れ替え',()=>{
           close();
           swapPlayers(id);

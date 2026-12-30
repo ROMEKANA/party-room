@@ -82,7 +82,10 @@ const legacyReleases = [
 ];
 
 const releases = [
-  {version:VERSION,title:'キーボード表示中のテキスト入力を安定化',changes:[
+  {version:VERSION,title:'ホストのアイコンからプレイヤー順をシャッフル',changes:[
+    {description:'試合中以外は、ホストが自分のアイコンをタップしてプレイヤー順をシャッフルできます。',gameIds:[]},
+  ]},
+  {version:'14.0.2',title:'キーボード表示中のテキスト入力を安定化',changes:[
     {description:'スマートフォンで入力欄と確定ボタンをキーボードの上に表示し、お題や回答の指示が重ならないようにしました。表示しきれない長いお題はスクロールして読めます。',gameIds:[TIER,HINT_GAME,UNANIMOUS_GAME,NUMBER_WAVELENGTH,PERSONAL_QUIZ]},
     {description:'ロビーの入力テストに、人数、お題の長さ、タイマー、模擬同期を切り替えられる模擬ゲームを追加しました。',gameIds:[]},
   ]},
